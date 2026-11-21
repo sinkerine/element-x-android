@@ -37,6 +37,8 @@ import io.element.android.features.messages.impl.link.LinkState
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerEvent
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerState
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerState
+import io.element.android.features.messages.impl.textselection.MessageTextSelectionTarget
+import io.element.android.features.messages.impl.textselection.toTextSelectionTarget
 import io.element.android.features.messages.impl.timeline.MarkAsFullyRead
 import io.element.android.features.messages.impl.timeline.SelectionAction
 import io.element.android.features.messages.impl.timeline.SelectionState
@@ -77,6 +79,7 @@ import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.toThreadId
 import io.element.android.libraries.matrix.api.encryption.EncryptionService
 import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
@@ -247,6 +250,26 @@ class MessagesPresenter(
         }
 
         val redactEventAction = remember { mutableStateOf<AsyncAction<Unit>>(AsyncAction.Uninitialized) }
+        val textSelectionTarget = remember { mutableStateOf<MessageTextSelectionTarget?>(null) }
+
+        LaunchedEffect(timelineState.timelineItems, timelineState.isSelectionModeActive, textSelectionTarget.value?.uniqueId) {
+            if (timelineState.isSelectionModeActive) {
+                textSelectionTarget.value = null
+            } else {
+                val currentTarget = textSelectionTarget.value
+                if (currentTarget != null) {
+                    val liveEvent = timelineState.timelineItems.findEventByUniqueId(currentTarget.uniqueId)
+                    if (liveEvent != null) {
+                        val refreshed = liveEvent.toTextSelectionTarget()
+                        if (refreshed == null) {
+                            textSelectionTarget.value = null
+                        } else if (refreshed.content != currentTarget.content) {
+                            textSelectionTarget.value = refreshed
+                        }
+                    }
+                }
+            }
+        }
 
         fun handleEvent(event: MessagesEvent) {
             when (event) {
@@ -259,6 +282,7 @@ class MessagesPresenter(
                         timelineState = timelineState,
                         timelineProtectionState = timelineProtectionState,
                         redactEventAction = redactEventAction,
+                        textSelectionTarget = textSelectionTarget,
                     )
                 }
                 is MessagesEvent.ConfirmSelectionAction -> {
@@ -307,6 +331,14 @@ class MessagesPresenter(
                 }
                 MessagesEvent.ShowLiveLocationShare -> {
                     navigator.navigateToCurrentLiveLocation()
+                }
+                MessagesEvent.DismissTextSelection -> {
+                    textSelectionTarget.value = null
+                }
+                is MessagesEvent.CopySelectedText -> {
+                    clipboardHelper.copyPlainText(event.text) {
+                        snackbarDispatcher.post(SnackbarMessage(CommonStrings.common_copied_to_clipboard))
+                    }
                 }
                 is MessagesEvent.MarkAsFullyReadAndExit -> if (!markingAsReadAndExiting.getAndSet(true)) {
                     coroutineScope.launch {
@@ -364,6 +396,7 @@ class MessagesPresenter(
                 timelineState.timelineMode !is Timeline.Mode.Thread &&
                 !timelineState.isSelectionModeActive,
             redactEventAction = redactEventAction.value,
+            textSelectionTarget = textSelectionTarget.value,
             eventSink = ::handleEvent,
         )
     }
@@ -403,10 +436,15 @@ class MessagesPresenter(
         enableTextFormatting: Boolean,
         timelineState: TimelineState,
         redactEventAction: MutableState<AsyncAction<Unit>>,
+        textSelectionTarget: MutableState<MessageTextSelectionTarget?>,
     ) = launch {
         when (action) {
             TimelineItemAction.CopyText -> handleCopyContents(targetEvent)
             TimelineItemAction.CopyCaption -> handleCopyCaption(targetEvent)
+            TimelineItemAction.SelectText -> {
+                Timber.v("Open text selection for event=${targetEvent.eventId ?: targetEvent.id}")
+                textSelectionTarget.value = timelineState.timelineItems.findEventByUniqueId(targetEvent.id)?.toTextSelectionTarget()
+            }
             TimelineItemAction.CopyLink -> handleCopyLink(targetEvent)
             TimelineItemAction.Redact -> handleActionRedact(targetEvent, redactEventAction)
             TimelineItemAction.Edit,
@@ -431,6 +469,7 @@ class MessagesPresenter(
             TimelineItemAction.ViewSource -> handleShowDebugInfoAction(targetEvent)
             TimelineItemAction.Forward -> {
                 val eventId = targetEvent.eventId ?: return@launch
+                textSelectionTarget.value = null
                 timelineState.eventSink(TimelineEvent.EnterSelectionMode(SelectionAction.Forward, eventId))
             }
             TimelineItemAction.ReportContent -> handleReportAction(targetEvent)
@@ -679,4 +718,15 @@ class MessagesPresenter(
             snackbarDispatcher.post(SnackbarMessage(CommonStrings.common_copied_to_clipboard))
         }
     }
+}
+
+private fun List<TimelineItem>.findEventByUniqueId(uniqueId: UniqueId): TimelineItem.Event? {
+    for (item in this) {
+        when (item) {
+            is TimelineItem.Event -> if (item.id == uniqueId) return item
+            is TimelineItem.GroupedEvents -> item.events.firstOrNull { it.id == uniqueId }?.let { return it }
+            is TimelineItem.Virtual -> Unit
+        }
+    }
+    return null
 }

@@ -10,6 +10,7 @@
 
 package io.element.android.features.messages.impl
 
+import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.Lifecycle
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.PinUnpinAction
@@ -26,6 +27,7 @@ import io.element.android.features.messages.impl.messagecomposer.MessageComposer
 import io.element.android.features.messages.impl.messagecomposer.aMessageComposerState
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerState
 import io.element.android.features.messages.impl.pinned.banner.aLoadedPinnedMessagesBannerState
+import io.element.android.features.messages.impl.textselection.SelectableContent
 import io.element.android.features.messages.impl.threads.list.aThreadListItem
 import io.element.android.features.messages.impl.timeline.FakeMarkAsFullyRead
 import io.element.android.features.messages.impl.timeline.MarkAsFullyRead
@@ -36,9 +38,11 @@ import io.element.android.features.messages.impl.timeline.TimelineEvent
 import io.element.android.features.messages.impl.timeline.TimelineState
 import io.element.android.features.messages.impl.timeline.aTimelineItemEvent
 import io.element.android.features.messages.impl.timeline.aTimelineState
+import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.TimelineItemThreadInfo
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemFileContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemImageContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemRedactedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemVideoContent
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemImageContent
@@ -1560,6 +1564,247 @@ class MessagesPresenterTest {
         }
     }
 
+    @Test
+    fun `present - handle action select text sets target and dismiss clears it`() = runTest {
+        val event = aMessageEvent(
+            content = aTimelineItemTextContent(body = "Alpha bravo charlie"),
+        )
+        val presenter = createMessagesPresenter(
+            timelineState = aTimelineState(timelineItems = persistentListOf(event)),
+        )
+        presenter.testWithLifecycleOwner {
+            val initialState = awaitItem()
+            assertThat(initialState.textSelectionTarget).isNull()
+
+            initialState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.SelectText, event))
+            val openedState = consumeItemsUntilPredicate { it.textSelectionTarget != null }.last()
+            assertThat(openedState.textSelectionTarget?.eventId).isEqualTo(event.eventId)
+            assertThat(openedState.textSelectionTarget?.uniqueId).isEqualTo(event.id)
+            assertThat(openedState.textSelectionTarget?.content).isEqualTo(
+                SelectableContent.TextMessage(
+                    formattedText = "Alpha bravo charlie",
+                    plainText = "Alpha bravo charlie",
+                )
+            )
+
+            openedState.eventSink(MessagesEvent.DismissTextSelection)
+            val dismissedState = consumeItemsUntilPredicate { it.textSelectionTarget == null }.last()
+            assertThat(dismissedState.textSelectionTarget).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - handle action select text opens caption and live caption removal dismisses`() = runTest {
+        val targetEvent = aTimelineItemEvent(
+            eventId = AN_EVENT_ID,
+            content = aTimelineItemImageContent(caption = "Sunset over mountain ridge"),
+        )
+        val timelineStateFlow = MutableStateFlow(
+            aTimelineState(timelineItems = persistentListOf(targetEvent))
+        )
+        val presenter = createMessagesPresenter(
+            timelinePresenter = { timelineStateFlow.collectAsState().value },
+        )
+        presenter.testWithLifecycleOwner {
+            val initialState = awaitItem()
+            initialState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.SelectText, targetEvent))
+            val openedState = consumeItemsUntilPredicate { it.textSelectionTarget != null }.last()
+            assertThat(openedState.textSelectionTarget?.content).isEqualTo(
+                SelectableContent.Caption(
+                    formattedText = "Sunset over mountain ridge",
+                    plainText = "Sunset over mountain ridge",
+                )
+            )
+
+            val uncaptioned = targetEvent.copy(content = aTimelineItemImageContent(caption = null))
+            timelineStateFlow.value = aTimelineState(timelineItems = persistentListOf(uncaptioned))
+            val dismissedState = consumeItemsUntilPredicate { it.textSelectionTarget == null }.last()
+            assertThat(dismissedState.textSelectionTarget).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - copy selected text writes to clipboard and posts snackbar`() = runTest {
+        val clipboardHelper = FakeClipboardHelper()
+        val presenter = createMessagesPresenter(clipboardHelper = clipboardHelper)
+        presenter.testWithLifecycleOwner {
+            val initialState = awaitItem()
+            initialState.eventSink(MessagesEvent.CopySelectedText("bravo"))
+            val snackbarState = consumeItemsUntilPredicate { it.snackbarMessage != null }.last()
+            assertThat(clipboardHelper.clipboardContents).isEqualTo("bravo")
+            assertThat(snackbarState.snackbarMessage).isNotNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - live redaction auto dismisses text selection while unrelated update keeps target`() = runTest {
+        val targetEvent = aTimelineItemEvent(
+            eventId = AN_EVENT_ID,
+            content = aTimelineItemTextContent(body = "Alpha bravo"),
+        )
+        val otherEvent = aTimelineItemEvent(
+            eventId = AN_EVENT_ID_2,
+            content = aTimelineItemTextContent(body = "Other message"),
+        )
+        val timelineStateFlow = MutableStateFlow(
+            aTimelineState(timelineItems = persistentListOf(targetEvent))
+        )
+        val presenter = createMessagesPresenter(
+            timelinePresenter = { timelineStateFlow.collectAsState().value },
+        )
+        presenter.testWithLifecycleOwner {
+            val initialState = awaitItem()
+            initialState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.SelectText, targetEvent))
+            val openedState = consumeItemsUntilPredicate { it.textSelectionTarget != null }.last()
+            val initialTarget = openedState.textSelectionTarget
+            assertThat(initialTarget).isNotNull()
+
+            // Unrelated timeline update preserves target referentially
+            timelineStateFlow.value = aTimelineState(timelineItems = persistentListOf(targetEvent, otherEvent))
+            val afterUnrelated = consumeItemsUntilPredicate { it.timelineState.timelineItems.size == 2 }.last()
+            assertThat(afterUnrelated.textSelectionTarget).isSameInstanceAs(initialTarget)
+
+            // Redacting target event auto-dismisses overlay
+            val redactedEvent = targetEvent.copy(content = TimelineItemRedactedContent)
+            timelineStateFlow.value = aTimelineState(timelineItems = persistentListOf(redactedEvent, otherEvent))
+            val afterRedaction = consumeItemsUntilPredicate { it.textSelectionTarget == null }.last()
+            assertThat(afterRedaction.textSelectionTarget).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - handle action forward clears textSelectionTarget`() = runTest {
+        val event = aMessageEvent(content = aTimelineItemTextContent(body = "Alpha bravo"))
+        val presenter = createMessagesPresenter(
+            timelineState = aTimelineState(timelineItems = persistentListOf(event)),
+        )
+        presenter.testWithLifecycleOwner {
+            val initialState = awaitItem()
+            initialState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.SelectText, event))
+            val openedState = consumeItemsUntilPredicate { it.textSelectionTarget != null }.last()
+            assertThat(openedState.textSelectionTarget).isNotNull()
+
+            openedState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.Forward, event))
+            val clearedState = consumeItemsUntilPredicate { it.textSelectionTarget == null }.last()
+            assertThat(clearedState.textSelectionTarget).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - independent selection mode clears textSelectionTarget`() = runTest {
+        val event = aMessageEvent(content = aTimelineItemTextContent(body = "Alpha bravo"))
+        val timelineStateFlow = MutableStateFlow(
+            aTimelineState(timelineItems = persistentListOf(event))
+        )
+        val presenter = createMessagesPresenter(
+            timelinePresenter = { timelineStateFlow.collectAsState().value },
+        )
+        presenter.testWithLifecycleOwner {
+            val initialState = awaitItem()
+            initialState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.SelectText, event))
+            val openedState = consumeItemsUntilPredicate { it.textSelectionTarget != null }.last()
+            assertThat(openedState.textSelectionTarget).isNotNull()
+
+            timelineStateFlow.value = aTimelineState(
+                timelineItems = persistentListOf(event),
+                selectionState = SelectionState.Active(SelectionAction.Forward, persistentSetOf(AN_EVENT_ID)),
+            )
+            val clearedState = consumeItemsUntilPredicate { it.textSelectionTarget == null }.last()
+            assertThat(clearedState.textSelectionTarget).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - stale sheet snapshot does not open after caption removal`() = runTest {
+        val originalEvent = aTimelineItemEvent(
+            eventId = AN_EVENT_ID,
+            content = aTimelineItemImageContent(caption = "Original caption"),
+        )
+        val timelineStateFlow = MutableStateFlow(
+            aTimelineState(timelineItems = persistentListOf(originalEvent))
+        )
+        val presenter = createMessagesPresenter(
+            timelinePresenter = { timelineStateFlow.collectAsState().value },
+        )
+        presenter.testWithLifecycleOwner {
+            awaitItem()
+            val uncaptioned = originalEvent.copy(content = aTimelineItemImageContent(caption = null))
+            timelineStateFlow.value = aTimelineState(timelineItems = persistentListOf(uncaptioned))
+            val updatedState = consumeItemsUntilPredicate {
+                (it.timelineState.timelineItems.firstOrNull() as? TimelineItem.Event)?.content == uncaptioned.content
+            }.last()
+            assertThat(updatedState.textSelectionTarget).isNull()
+
+            updatedState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.SelectText, originalEvent))
+            advanceUntilIdle()
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - stale sheet snapshot does not open after event redaction`() = runTest {
+        val originalEvent = aTimelineItemEvent(
+            eventId = AN_EVENT_ID,
+            content = aTimelineItemTextContent(body = "Original body"),
+        )
+        val timelineStateFlow = MutableStateFlow(
+            aTimelineState(timelineItems = persistentListOf(originalEvent))
+        )
+        val presenter = createMessagesPresenter(
+            timelinePresenter = { timelineStateFlow.collectAsState().value },
+        )
+        presenter.testWithLifecycleOwner {
+            awaitItem()
+            val redacted = originalEvent.copy(content = TimelineItemRedactedContent)
+            timelineStateFlow.value = aTimelineState(timelineItems = persistentListOf(redacted))
+            val redactedState = consumeItemsUntilPredicate {
+                (it.timelineState.timelineItems.firstOrNull() as? TimelineItem.Event)?.content is TimelineItemRedactedContent
+            }.last()
+            assertThat(redactedState.textSelectionTarget).isNull()
+
+            redactedState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.SelectText, originalEvent))
+            advanceUntilIdle()
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - stale sheet snapshot opens edited body when message is edited while sheet is open`() = runTest {
+        val originalEvent = aTimelineItemEvent(
+            eventId = AN_EVENT_ID,
+            content = aTimelineItemTextContent(body = "Original body"),
+        )
+        val timelineStateFlow = MutableStateFlow(
+            aTimelineState(timelineItems = persistentListOf(originalEvent))
+        )
+        val presenter = createMessagesPresenter(
+            timelinePresenter = { timelineStateFlow.collectAsState().value },
+        )
+        presenter.testWithLifecycleOwner {
+            awaitItem()
+            val editedEvent = originalEvent.copy(content = aTimelineItemTextContent(body = "Edited body"))
+            timelineStateFlow.value = aTimelineState(timelineItems = persistentListOf(editedEvent))
+            val updatedState = consumeItemsUntilPredicate {
+                (it.timelineState.timelineItems.firstOrNull() as? TimelineItem.Event)?.content == editedEvent.content
+            }.last()
+
+            updatedState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.SelectText, originalEvent))
+            val openedState = consumeItemsUntilPredicate { it.textSelectionTarget != null }.last()
+            assertThat(openedState.textSelectionTarget?.content).isEqualTo(
+                SelectableContent.TextMessage(formattedText = "Edited body", plainText = "Edited body")
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     internal fun TestScope.createMessagesPresenter(
         coroutineDispatchers: CoroutineDispatchers = testCoroutineDispatchers(),
         timeline: Timeline = FakeTimeline(),
@@ -1583,6 +1828,7 @@ class MessagesPresenterTest {
         analyticsService: FakeAnalyticsService = FakeAnalyticsService(),
         timelineEventSink: (TimelineEvent) -> Unit = {},
         timelineState: TimelineState = aTimelineState(eventSink = timelineEventSink),
+        timelinePresenter: Presenter<TimelineState> = Presenter { timelineState },
         permalinkParser: PermalinkParser = FakePermalinkParser(),
         messageComposerPresenter: Presenter<MessageComposerState> = Presenter {
             aMessageComposerState(
@@ -1606,7 +1852,7 @@ class MessagesPresenterTest {
             room = joinedRoom,
             composerPresenter = messageComposerPresenter,
             voiceMessageComposerPresenterFactory = FakeDefaultVoiceMessageComposerPresenterFactory(backgroundScope),
-            timelinePresenter = { timelineState },
+            timelinePresenter = timelinePresenter,
             timelineProtectionPresenter = { aTimelineProtectionState() },
             identityChangeStatePresenter = { anIdentityChangeState() },
             linkPresenter = { aLinkState() },

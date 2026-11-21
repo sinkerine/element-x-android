@@ -24,6 +24,8 @@ sealed interface MessagesEvent {
     data object ShowLiveLocationShare : MessagesEvent
     data object MarkAsFullyReadAndExit : MessagesEvent
     data object ConfirmSelectionAction : MessagesEvent
+    data object DismissTextSelection : MessagesEvent
+    data class CopySelectedText(val text: String) : MessagesEvent
 }
 
 enum class InviteDialogAction {

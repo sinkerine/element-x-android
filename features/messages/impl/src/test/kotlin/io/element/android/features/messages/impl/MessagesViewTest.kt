@@ -19,8 +19,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -47,6 +50,8 @@ import io.element.android.features.messages.impl.messagecomposer.ComposerEmojiPi
 import io.element.android.features.messages.impl.messagecomposer.aMessageComposerState
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerItem
 import io.element.android.features.messages.impl.pinned.banner.aLoadedPinnedMessagesBannerState
+import io.element.android.features.messages.impl.textselection.MessageTextSelectionTarget
+import io.element.android.features.messages.impl.textselection.SelectableContent
 import io.element.android.features.messages.impl.timeline.FOCUS_ON_PINNED_EVENT_DEBOUNCE_DURATION_IN_MILLIS
 import io.element.android.features.messages.impl.timeline.SelectionAction
 import io.element.android.features.messages.impl.timeline.SelectionState
@@ -71,6 +76,7 @@ import io.element.android.libraries.emoji.impl.picker.DefaultEmojiPickerRenderer
 import io.element.android.libraries.emoji.impl.picker.anEmojiPickerState
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.ThreadId
+import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.tombstone.SuccessorRoom
 import io.element.android.libraries.matrix.api.timeline.Timeline
@@ -96,6 +102,7 @@ import io.element.android.tests.testutils.ensureCalledOnce
 import io.element.android.tests.testutils.ensureCalledOnceWithParam
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.pressBack
+import io.element.android.tests.testutils.pressBackKey
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import io.element.android.tests.testutils.setSafeContent
 import kotlinx.collections.immutable.persistentListOf
@@ -856,6 +863,51 @@ class MessagesViewTest : RobolectricTest() {
             knockRequestsBannerView = { Text("Knock requests banner") },
         )
         onNodeWithText("Knock requests banner").assertExists()
+    }
+
+    @Test
+    fun `pressing back when text selection overlay is open dismisses overlay without closing room`() = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<MessagesEvent>()
+        val state = aMessagesState(
+            textSelectionTarget = MessageTextSelectionTarget(
+                eventId = AN_EVENT_ID,
+                uniqueId = UniqueId("unique1"),
+                content = SelectableContent.TextMessage("Alpha bravo charlie", "Alpha bravo charlie"),
+            ),
+            eventSink = eventsRecorder,
+        )
+        setMessagesView(state = state)
+        pressBackKey()
+        eventsRecorder.assertSingle(MessagesEvent.DismissTextSelection)
+    }
+
+    @Test
+    fun `text selection overlay hides covered timeline from semantics and restores on dismiss`() = runAndroidComposeUiTest {
+        val targetState = mutableStateOf<MessageTextSelectionTarget?>(
+            MessageTextSelectionTarget(
+                eventId = AN_EVENT_ID,
+                uniqueId = UniqueId("unique1"),
+                content = SelectableContent.TextMessage("Alpha bravo charlie", "Alpha bravo charlie"),
+            )
+        )
+        setMessagesView(
+            state = aMessagesState(textSelectionTarget = targetState.value),
+            stateProvider = {
+                aMessagesState(
+                    textSelectionTarget = targetState.value,
+                    eventSink = { if (it == MessagesEvent.DismissTextSelection) targetState.value = null },
+                )
+            },
+        )
+        onNodeWithTag(TestTags.messageTextSelectionOverlay.value)
+            .assertExists()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Select text"))
+        onNodeWithTag(TestTags.timeline.value).assertDoesNotExist()
+
+        onNodeWithTag(TestTags.messageTextSelectionClose.value).performClick()
+        waitForIdle()
+        onNodeWithTag(TestTags.messageTextSelectionOverlay.value).assertDoesNotExist()
+        onNodeWithTag(TestTags.timeline.value).assertExists()
     }
 }
 

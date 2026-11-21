@@ -9,24 +9,38 @@
 package io.element.android.features.messages.impl.actionlist
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import io.element.android.features.messages.impl.aUserEventPermissions
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemActionPostProcessor
 import io.element.android.features.messages.impl.crypto.sendfailure.VerifiedUserSendFailure
 import io.element.android.features.messages.impl.crypto.sendfailure.VerifiedUserSendFailureFactory
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
+import io.element.android.features.messages.impl.interactiveui.interactiveUiContent
 import io.element.android.features.messages.impl.timeline.aTimelineItemEvent
+import io.element.android.features.messages.impl.timeline.components.event.aTimelineItemGalleryContent
 import io.element.android.features.messages.impl.timeline.model.TimelineItemThreadInfo
 import io.element.android.features.messages.impl.timeline.model.event.RtcNotificationState
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemLegacyCallInviteContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemRedactedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemRtcNotificationContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemUnknownContent
 import io.element.android.features.messages.impl.timeline.model.event.aLiveLocationMode
 import io.element.android.features.messages.impl.timeline.model.event.aStaticLocationMode
+import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemAttachmentsContent
+import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemAudioContent
+import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemEmoteContent
+import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemEncryptedContent
+import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemFileContent
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemImageContent
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemLocationContent
+import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemNoticeContent
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemPollContent
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemStateEventContent
+import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemStickerContent
+import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemVideoContent
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemVoiceContent
 import io.element.android.features.poll.api.pollcontent.aPollAnswerItemList
 import io.element.android.libraries.dateformatter.test.FakeDateFormatter
@@ -180,6 +194,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                     ),
@@ -227,6 +242,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                     ),
@@ -272,6 +288,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                     ),
@@ -318,6 +335,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                         TimelineItemAction.Redact,
@@ -365,6 +383,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                         TimelineItemAction.Redact,
@@ -412,6 +431,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
                     ),
@@ -459,6 +479,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
                     ),
@@ -505,6 +526,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -547,6 +569,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -758,6 +781,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyCaption,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.RemoveCaption,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
@@ -807,6 +831,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyCaption,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.ReportContent,
                     ),
@@ -917,6 +942,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -961,6 +987,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Edit,
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
                     ),
@@ -1013,6 +1040,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.CopyLink,
                         TimelineItemAction.Unpin,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.ViewSource,
                         TimelineItemAction.Redact,
                     ),
@@ -1104,6 +1132,7 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.Edit,
                         TimelineItemAction.CopyText,
+                        TimelineItemAction.SelectText,
                         TimelineItemAction.Redact,
                     ),
                     recentEmojis = suggestedEmojis,
@@ -1587,6 +1616,70 @@ class ActionListPresenterTest {
             val expectedEmojis = (suggestedEmojis + persistentListOf(":)") + otherEmojis).take(100)
             assertThat((successState.target as ActionListState.Target.Success).recentEmojis)
                 .isEqualTo(expectedEmojis)
+        }
+    }
+
+    @Test
+    fun `present - SelectText eligibility matrix matches plan`() = runTest {
+        val eligible: List<TimelineItemEventContent> = listOf(
+            TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE),
+            aTimelineItemNoticeContent(),
+            aTimelineItemEmoteContent(),
+            aTimelineItemImageContent(caption = A_CAPTION),
+            aTimelineItemVideoContent(caption = A_CAPTION),
+            aTimelineItemFileContent(caption = A_CAPTION),
+            aTimelineItemAudioContent(caption = A_CAPTION),
+            aTimelineItemGalleryContent(caption = A_CAPTION),
+            aTimelineItemAttachmentsContent(caption = A_CAPTION),
+        )
+        val excluded: List<TimelineItemEventContent> = listOf(
+            TimelineItemTextContent(body = "   ", htmlDocument = null, isEdited = false, formattedBody = "   "),
+            TimelineItemRedactedContent,
+            aTimelineItemEncryptedContent(),
+            TimelineItemUnknownContent,
+            aTimelineItemStateEventContent(),
+            aTimelineItemStickerContent(),
+            aTimelineItemVoiceContent(),
+            aTimelineItemPollContent(),
+            aTimelineItemLocationContent(mode = aStaticLocationMode()),
+            TimelineItemRtcNotificationContent(callIntent = CallIntent.VIDEO, state = RtcNotificationState.Started),
+            TimelineItemLegacyCallInviteContent,
+            interactiveUiContent(),
+            aTimelineItemImageContent(caption = "   "),
+            aTimelineItemImageContent(caption = null),
+            aTimelineItemVideoContent(caption = null),
+            aTimelineItemFileContent(caption = null),
+            aTimelineItemAudioContent(caption = null),
+            aTimelineItemGalleryContent(caption = null),
+            aTimelineItemAttachmentsContent(caption = null),
+        )
+
+        suspend fun actionsFor(content: TimelineItemEventContent): List<TimelineItemAction> {
+            var actions: List<TimelineItemAction> = emptyList()
+            val presenter = createActionListPresenter(isDeveloperModeEnabled = true)
+            presenter.test {
+                val initialState = awaitItem()
+                initialState.eventSink(
+                    ActionListEvent.ComputeForMessage(
+                        event = aMessageEvent(isMine = false, isEditable = false, content = content),
+                        userEventPermissions = aUserEventPermissions(),
+                    )
+                )
+                val stateTarget = awaitItem().target
+                assertThat(stateTarget).isInstanceOf(ActionListState.Target.Success::class.java)
+                actions = (stateTarget as ActionListState.Target.Success).actions
+                cancelAndIgnoreRemainingEvents()
+            }
+            return actions
+        }
+
+        eligible.forEach { content ->
+            assertThat(actionsFor(content)).contains(TimelineItemAction.SelectText)
+        }
+        excluded.forEach { content ->
+            assertWithMessage("Expected SelectText to be excluded for ${content::class.simpleName}")
+                .that(actionsFor(content))
+                .doesNotContain(TimelineItemAction.SelectText)
         }
     }
 }

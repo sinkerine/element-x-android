@@ -49,4 +49,5 @@
     <string name="screen_threads_inbox_loading_more">Loading threads…</string>
     <string name="screen_threads_inbox_mark_loaded_read">Mark loaded threads as read</string>
     <string name="screen_threads_inbox_no_loaded_matches">No matching threads loaded yet. Load more to check older threads.</string>
+    <string name="action_select_text">Select text</string>
 </resources>

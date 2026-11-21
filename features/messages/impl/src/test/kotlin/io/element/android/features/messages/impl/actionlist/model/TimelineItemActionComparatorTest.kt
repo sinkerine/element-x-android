@@ -8,6 +8,7 @@
 
 package io.element.android.features.messages.impl.actionlist.model
 
+import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class TimelineItemActionComparatorTest {
@@ -25,5 +26,15 @@ class TimelineItemActionComparatorTest {
         TimelineItemAction.entries.forEach {
             require(it in sut.orderedList, { "Missing ${it::class.simpleName}.$it in orderedList" })
         }
+    }
+
+    @Test
+    fun `SelectText is ordered immediately after CopyText and CopyCaption`() {
+        val ordered = TimelineItemActionComparator().orderedList
+        val copyTextIndex = ordered.indexOf(TimelineItemAction.CopyText)
+        val copyCaptionIndex = ordered.indexOf(TimelineItemAction.CopyCaption)
+        val selectTextIndex = ordered.indexOf(TimelineItemAction.SelectText)
+        assertThat(copyCaptionIndex).isEqualTo(copyTextIndex + 1)
+        assertThat(selectTextIndex).isEqualTo(copyCaptionIndex + 1)
     }
 }

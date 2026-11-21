@@ -55,6 +55,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -84,6 +86,7 @@ import io.element.android.features.messages.impl.messagecomposer.suggestions.Sug
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerState
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerView
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerViewDefaults
+import io.element.android.features.messages.impl.textselection.MessageTextSelectionOverlay
 import io.element.android.features.messages.impl.timeline.FOCUS_ON_PINNED_EVENT_DEBOUNCE_DURATION_IN_MILLIS
 import io.element.android.features.messages.impl.timeline.SelectionAction
 import io.element.android.features.messages.impl.timeline.SelectionState
@@ -224,6 +227,10 @@ fun MessagesView(
         state.timelineState.eventSink(TimelineEvent.ExitSelectionMode)
     }
 
+    BackHandler(enabled = state.textSelectionTarget != null) {
+        state.eventSink(MessagesEvent.DismissTextSelection)
+    }
+
     fun onContentClick(event: TimelineItem.Event) {
         Timber.v("onMessageClick= ${event.id}")
         val eventId = event.eventId
@@ -273,9 +280,16 @@ fun MessagesView(
     // keyboard, e.g. the picker's own search, the picker is laid out above the keyboard the same way any other content is.
     val emojiPickerReplacesKeyboard = isEmojiPickerShown &&
         (state.composerState.textEditorState.hasFocus() || !isImeVisible)
-    ExpandableBottomSheetLayout(
-        modifier = modifier
-            .fillMaxSize()
+    Box(modifier = modifier.fillMaxSize()) {
+        val coveredModifier = if (state.textSelectionTarget != null) {
+            Modifier.fillMaxSize().clearAndSetSemantics { hideFromAccessibility() }
+        } else {
+            Modifier.fillMaxSize()
+        }
+        Box(modifier = coveredModifier) {
+            ExpandableBottomSheetLayout(
+                modifier = Modifier
+                    .fillMaxSize()
             .then(
                 if (emojiPickerReplacesKeyboard) {
                     // The emoji picker substitutes for the keyboard: keyboard insets stay unapplied so the layout remains
@@ -564,6 +578,21 @@ fun MessagesView(
             onSubmit = { reason -> state.eventSink(MessagesEvent.ConfirmRedact(reason)) },
             onDismissRequest = { state.eventSink(MessagesEvent.CancelRedact) },
         )
+    }
+        }
+
+        state.textSelectionTarget?.let { target ->
+            MessageTextSelectionOverlay(
+                target = target,
+                snackbarHostState = snackbarHostState,
+                onCopyText = { selected ->
+                    state.eventSink(MessagesEvent.CopySelectedText(selected))
+                },
+                onDismiss = {
+                    state.eventSink(MessagesEvent.DismissTextSelection)
+                },
+            )
+        }
     }
 }
 

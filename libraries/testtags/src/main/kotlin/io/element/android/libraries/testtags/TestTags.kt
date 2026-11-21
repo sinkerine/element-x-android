@@ -91,6 +91,14 @@ object TestTags {
     val messageBubble = TestTag("message_bubble")
 
     /**
+     * Message text selection overlay.
+     */
+    val messageTextSelectionOverlay = TestTag("message_text_selection-overlay")
+    val messageTextSelectionClose = TestTag("message_text_selection-close")
+    val messageTextSelectionCopyAll = TestTag("message_text_selection-copy_all")
+    val messageTextSelectionText = TestTag("message_text_selection-text")
+
+    /**
      * Message Read Receipts.
      */
     val messageReadReceipts = TestTag("message_read_receipts")
