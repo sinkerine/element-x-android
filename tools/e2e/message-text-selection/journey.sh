@@ -320,6 +320,22 @@ if [[ "$SEED" == "1" ]]; then
 fi
 
 dump_ax "00-room-identity"
+missing_fixtures=()
+for needle in "$M1_TEXT" "$M2_LINK" "$M5_CAPTION" "$M6_RTL"; do
+  if ! find_bounds "${EVIDENCE_DIR}/00-room-identity.xml" "$needle" "contains-text" >/dev/null 2>&1; then
+    missing_fixtures+=("$needle")
+  fi
+done
+if [[ ${#missing_fixtures[@]} -gt 0 ]]; then
+  if [[ -n "$HOMESERVER" && -n "$ACCESS_TOKEN" && -n "$ROOM_ID" ]]; then
+    echo "Seeding missing fixtures (${missing_fixtures[*]}) via Matrix client-server API..."
+    seed_matrix_fixtures
+    dump_ax "00-room-identity"
+  else
+    echo "ERROR: Missing fixtures in room (${missing_fixtures[*]}). Provide --homeserver/--token/--room-id (or MATRIX_HOMESERVER/MATRIX_ACCESS_TOKEN/MATRIX_ROOM_ID) to seed M1-M6." >&2
+    exit 2
+  fi
+fi
 ROOM_TITLE="$(python3 - "${EVIDENCE_DIR}/00-room-identity.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 for n in ET.parse(sys.argv[1]).iter("node"):
@@ -554,8 +570,11 @@ if d shell pm list packages com.google.android.marvin.talkback | grep -q "talkba
   for stop in 1 2 3 4; do
     d shell input swipe 200 500 800 500 200
     sleep 0.5
+    d shell input keyevent 61 2>/dev/null || true # KEYCODE_TAB fallback for TalkBack focus advance
+    sleep 0.5
     dump_ax "e2e9-tb-stop${stop}"
     shot "e2e9-tb-stop${stop}"
+    d shell dumpsys accessibility > "${EVIDENCE_DIR}/e2e9-tb-stop${stop}-a11y.txt" 2>/dev/null || true
   done
   d shell input keyevent 4
   sleep 1

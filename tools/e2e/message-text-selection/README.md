@@ -11,8 +11,8 @@ Implements plan §10 (`docs/features/message-text-selection-plan.md`) using seri
   ```sh
   tools/e2e/message-text-selection/probe.sh --device <serial> [--evidence-dir <dir>] [--seed-m1]
   ```
-- `journey.sh`: Full **E2E-1..E2E-9** journey (including mixed RTL/LTR, Back with active selection toolbar, and TalkBack / paired accessibility isolation) with Matrix API seeding:
+- `journey.sh`: Full **E2E-1..E2E-9** journey (including mixed RTL/LTR, Back with active selection toolbar, and TalkBack / paired accessibility isolation). Automatically seeds missing M1–M6 fixtures via Matrix client-server API when `--homeserver <url> --token <token> --room-id <id>` (or `MATRIX_HOMESERVER`, `MATRIX_ACCESS_TOKEN`, `MATRIX_ROOM_ID`) are supplied, or fails loudly at startup listing missing fixtures/inputs:
   ```sh
-  tools/e2e/message-text-selection/journey.sh --device <serial> [--evidence-dir <dir>] [--seed --homeserver <url> --token <token> --room-id <id>]
+  tools/e2e/message-text-selection/journey.sh --device <serial> [--evidence-dir <dir>] [--seed] [--homeserver <url> --token <token> --room-id <id>]
   ```
-  - **TalkBack verifier checkpoint (`E2E-9`):** When `com.google.android.marvin.talkback` is installed, `journey.sh` enables TalkBack before opening the action sheet, captures `e2e9-tb-overlay.{xml,png}` and four swipe stops `e2e9-tb-stop{1..4}.{xml,png}`, and restores original `enabled_accessibility_services` / `accessibility_enabled` via an `EXIT`/`ERR` trap. If TalkBack is unavailable on the emulator image, it logs `TALKBACK_STATUS: UNAVAILABLE` and verifies paired room-before (`e2e9-room-before.xml`), overlay-open (`e2e9-a11y-isolation.{xml,png}`), and room-after (`e2e9-room-after.xml`) AX dumps.
+  - **TalkBack verifier checkpoint (`E2E-9`):** When `com.google.android.marvin.talkback` is installed, `journey.sh` enables TalkBack before opening the action sheet, captures `e2e9-tb-overlay.{xml,png}` and four focus-step captures (`e2e9-tb-stop{1..4}.{xml,png}` + `e2e9-tb-stop{1..4}-a11y.txt`), and restores original `enabled_accessibility_services` / `accessibility_enabled` via an `EXIT`/`ERR` trap. If TalkBack is unavailable on the emulator image, it logs `TALKBACK_STATUS: UNAVAILABLE` and verifies paired room-before (`e2e9-room-before.xml`), overlay-open (`e2e9-a11y-isolation.{xml,png}`), and room-after (`e2e9-room-after.xml`) AX dumps.

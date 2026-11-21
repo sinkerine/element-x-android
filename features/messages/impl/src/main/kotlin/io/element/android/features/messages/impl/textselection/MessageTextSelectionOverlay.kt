@@ -57,6 +57,7 @@ import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Surface
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
+import io.element.android.libraries.designsystem.utils.BlockAppDrawerGestures
 import io.element.android.libraries.designsystem.utils.LocalUiTestMode
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarHost
 import io.element.android.libraries.maths.api.containsMathsSpans
@@ -81,6 +82,7 @@ fun MessageTextSelectionOverlay(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    BlockAppDrawerGestures()
     val titleText = stringResource(CommonStrings.action_select_text)
     val resolvedText = SpannedString.valueOf(LocalMentionSpanUpdater.current.rememberMentionSpans(target.content.formattedText))
     val overlayMod = modifier.fillMaxSize().semantics { paneTitle = titleText }.testTag(TestTags.messageTextSelectionOverlay)

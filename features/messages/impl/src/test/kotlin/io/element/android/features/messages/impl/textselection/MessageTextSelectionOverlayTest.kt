@@ -10,6 +10,10 @@
 package io.element.android.features.messages.impl.textselection
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,6 +22,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import com.google.common.truth.Truth.assertThat
+import io.element.android.libraries.designsystem.utils.AppDrawerGestureBlocker
+import io.element.android.libraries.designsystem.utils.LocalAppDrawerGestureBlocker
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.testtags.TestTags
@@ -60,5 +66,34 @@ class MessageTextSelectionOverlayTest : RobolectricTest() {
             .assertContentDescriptionEquals("Close")
             .performClick()
         assertThat(dismissed).isTrue()
+    }
+
+    @Test
+    fun `overlay blocks app drawer gestures while open and unblocks on dismiss`() = runAndroidComposeUiTest {
+        val blocker = AppDrawerGestureBlocker()
+        var open by mutableStateOf(true)
+        val target = MessageTextSelectionTarget(
+            eventId = EventId("\$event1"),
+            uniqueId = UniqueId("unique1"),
+            content = SelectableContent.TextMessage("Alpha bravo charlie", "Alpha bravo charlie"),
+        )
+
+        setSafeContent {
+            CompositionLocalProvider(LocalAppDrawerGestureBlocker provides blocker) {
+                if (open) {
+                    MessageTextSelectionOverlay(
+                        target = target,
+                        snackbarHostState = SnackbarHostState(),
+                        onCopyText = {},
+                        onDismiss = { open = false },
+                    )
+                }
+            }
+        }
+
+        assertThat(blocker.isBlocked).isTrue()
+        open = false
+        waitForIdle()
+        assertThat(blocker.isBlocked).isFalse()
     }
 }

@@ -93,13 +93,10 @@ private fun CodeBackgroundStyle.toBg(): GradientDrawable = with(density) {
     val tr = cornerRadiusTopRight.toPx()
     val br = cornerRadiusBottomRight.toPx()
     val bl = cornerRadiusBottomLeft.toPx()
-    val fill = color.toArgb()
-    val strokeColor = borderColor.toArgb()
-    val strokePx = borderWidth.toPx().roundToInt()
     val g = GradientDrawable()
     g.shape = GradientDrawable.RECTANGLE
-    g.setColor(fill)
-    g.setStroke(strokePx, strokeColor)
+    g.setColor(color.toArgb())
+    g.setStroke(borderWidth.toPx().roundToInt(), borderColor.toArgb())
     g.cornerRadii = floatArrayOf(tl, tl, tr, tr, br, br, bl, bl)
     g
 }
