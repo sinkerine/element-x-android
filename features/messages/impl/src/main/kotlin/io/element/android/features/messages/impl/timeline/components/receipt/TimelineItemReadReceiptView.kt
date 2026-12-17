@@ -60,7 +60,6 @@ fun TimelineItemReadReceiptView(
     state: ReadReceiptViewState,
     onReadReceiptsClick: () -> Unit,
     modifier: Modifier = Modifier,
-    reserveSpace: Boolean = false,
 ) {
     val content: @Composable (() -> Unit)? = when (state.sendState) {
         // If null, assume it's Sent and act the same way
@@ -89,10 +88,12 @@ fun TimelineItemReadReceiptView(
         }
     }
 
-    if (content != null) {
-        ReadReceiptsRow(modifier = modifier, content = content)
-    } else if (reserveSpace) {
-        ReadReceiptsRow(modifier)
+    // Only show the row if there is content to display
+    content?.let {
+        ReadReceiptsRow(
+            modifier = modifier,
+            content = it,
+        )
     }
 }
 

@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import org.matrix.rustcomponents.sdk.LatestEventValue
 import org.matrix.rustcomponents.sdk.NoHandle
-import org.matrix.rustcomponents.sdk.RequestConfigOverride
 import org.matrix.rustcomponents.sdk.Room
 import org.matrix.rustcomponents.sdk.RoomInfo
 import org.matrix.rustcomponents.sdk.RoomInfoListener
@@ -41,7 +40,6 @@ class FakeFfiRoom(
     private val latestEventLambda: () -> LatestEventValue = { lambdaError() },
     private val suggestedRoleForUserLambda: (String) -> RoomMemberRole = { lambdaError() },
     private val roomInfo: RoomInfo = aRustRoomInfo(id = roomId.value),
-    private val sendRawLambda: suspend (String, String, RequestConfigOverride?) -> String = { _, _, _ -> lambdaError() },
     val subscribeToStateEventsLambda: (StateEventType, RoomStateEventsListener) -> TaskHandle = { _, _ -> lambdaError() },
     private val threadListServiceLambda: () -> ThreadListService = { lambdaError() },
     private val testScope: CoroutineScope = GlobalScope,
@@ -72,10 +70,6 @@ class FakeFfiRoom(
 
     override suspend fun suggestedRoleForUser(userId: String): RoomMemberRole {
         return suggestedRoleForUserLambda(userId)
-    }
-
-    override suspend fun sendRaw(eventType: String, content: String, requestConfigOverride: RequestConfigOverride?): String {
-        return sendRawLambda(eventType, content, requestConfigOverride)
     }
 
     override fun threadListService(): ThreadListService {

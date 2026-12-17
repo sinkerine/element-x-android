@@ -30,8 +30,6 @@ dependencies {
     testImplementation(projects.features.threads.test)
     testImplementation(projects.features.threads.impl)
     api(projects.features.messages.api)
-    implementation(projects.libraries.interactiveui.core)
-    implementation(projects.libraries.interactiveui.ui)
     implementation(projects.libraries.sessionStorage.api)
     testImplementation(projects.libraries.sessionStorage.test)
     implementation(libs.androidx.datastore.preferences)

@@ -95,7 +95,6 @@ class FakeJoinedRoom(
     private val stopLiveLocationShareResult: () -> Result<Unit> = { lambdaError() },
     private val sendLiveLocationResult: (String) -> Result<Unit> = { lambdaError() },
     var stateEventsFlowResult: (StateEventType) -> Flow<List<RoomStateEvent>> = { MutableStateFlow(emptyList()) },
-    private val sendRawResult: (String, String) -> Result<EventId> = { _, _ -> lambdaError() },
     private val setOwnMemberDisplayNameResult: (String) -> Result<Unit> = { lambdaError() },
 ) : JoinedRoom, BaseRoom by baseRoom {
     private val sendQueueUpdates = MutableSharedFlow<SendQueueUpdate>(extraBufferCapacity = 10)
@@ -122,10 +121,6 @@ class FakeJoinedRoom(
     }
 
     override fun stateEventsFlow(eventType: StateEventType): Flow<List<RoomStateEvent>> = stateEventsFlowResult(eventType)
-
-    override suspend fun sendRaw(eventType: String, content: String): Result<EventId> = simulateLongTask {
-        sendRawResult(eventType, content)
-    }
 
     override suspend fun typingNotice(isTyping: Boolean): Result<Unit> = simulateLongTask {
         typingNoticeResult(isTyping)

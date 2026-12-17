@@ -16,7 +16,6 @@ import io.element.android.features.messages.impl.actionlist.model.TimelineItemAc
 import io.element.android.features.messages.impl.crypto.sendfailure.VerifiedUserSendFailure
 import io.element.android.features.messages.impl.crypto.sendfailure.VerifiedUserSendFailureFactory
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
-import io.element.android.features.messages.impl.interactiveui.interactiveUiContent
 import io.element.android.features.messages.impl.timeline.aTimelineItemEvent
 import io.element.android.features.messages.impl.timeline.components.event.aTimelineItemGalleryContent
 import io.element.android.features.messages.impl.timeline.model.TimelineItemThreadInfo
@@ -1644,7 +1643,6 @@ class ActionListPresenterTest {
             aTimelineItemLocationContent(mode = aStaticLocationMode()),
             TimelineItemRtcNotificationContent(callIntent = CallIntent.VIDEO, state = RtcNotificationState.Started),
             TimelineItemLegacyCallInviteContent,
-            interactiveUiContent(),
             aTimelineItemImageContent(caption = "   "),
             aTimelineItemImageContent(caption = null),
             aTimelineItemVideoContent(caption = null),

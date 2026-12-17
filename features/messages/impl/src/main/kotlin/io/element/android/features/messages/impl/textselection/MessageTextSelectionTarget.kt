@@ -13,7 +13,6 @@ import io.element.android.features.messages.impl.timeline.model.event.TimelineIt
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContentWithAttachment
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemGalleryContent
-import io.element.android.features.messages.impl.timeline.model.event.TimelineItemInteractiveUiContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemStickerContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextBasedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemVoiceContent
@@ -35,7 +34,6 @@ sealed interface SelectableContent {
 @Immutable data class MessageTextSelectionTarget(val eventId: EventId?, val uniqueId: UniqueId, val content: SelectableContent)
 
 fun TimelineItemEventContent.canSelectText(): Boolean = when (this) {
-    is TimelineItemInteractiveUiContent -> false
     is TimelineItemTextBasedContent -> body.isNotBlank() || formattedBody.isNotBlank()
     is TimelineItemStickerContent,
     is TimelineItemVoiceContent -> false
