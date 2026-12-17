@@ -15,6 +15,7 @@ object FirebaseConfig {
      */
     const val PUSHER_HTTP_URL: String = "https://matrix.org/_matrix/push/v1/notify"
 
-    const val INDEX = 0
+    // UnifiedPush is preferred; Firebase is the fallback when no UnifiedPush distributor is installed.
+    const val INDEX = 1
     const val NAME = "Firebase"
 }

@@ -17,6 +17,7 @@ object UnifiedPushConfig {
 
     const val UNIFIED_PUSH_DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors/"
 
-    const val INDEX = 1
+    // Preferred over Firebase when a distributor such as ntfy is installed.
+    const val INDEX = 0
     const val NAME = "UnifiedPush"
 }
