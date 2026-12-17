@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -135,73 +136,84 @@ fun ThreadsListView(
             )
         }
     ) { padding ->
-        val lazyListState = rememberLazyListState()
-        if (state.isLoading && state.threads.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        } else if (state.initialLoadFailed && state.threads.isEmpty()) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(text = stringResource(R.string.screen_threads_load_error))
-                TextButton(
-                    text = stringResource(CommonStrings.action_retry),
-                    onClick = { state.eventSink(ThreadsListEvent.RetryInitialLoad) },
-                )
-            }
-        } else if (!state.isLoading && state.threads.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text(text = stringResource(R.string.screen_threads_empty))
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = padding + lazyColumnContentPadding,
-                state = lazyListState,
-            ) {
-                itemsIndexed(state.threads, key = { _, row -> row.item.threadId }) { index, row ->
-                    ThreadListItemRow(
-                        threadItem = row,
-                        onClick = onThreadClick,
-                    )
+        ThreadsListContent(state = state, onThreadClick = onThreadClick, contentPadding = padding)
+    }
+}
 
-                    if (index < state.threads.size - 1) {
-                        HorizontalDivider()
+/** The room's threads, with loading, empty, error and pagination states. Shared by the threads screen and the room's Threads mode. */
+@Composable
+fun ThreadsListContent(
+    state: ThreadsListState,
+    onThreadClick: (ThreadId) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) = Box(modifier) {
+    val lazyListState = rememberLazyListState()
+    if (state.isLoading && state.threads.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+    } else if (state.initialLoadFailed && state.threads.isEmpty()) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(contentPadding).padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(text = stringResource(R.string.screen_threads_load_error))
+            TextButton(
+                text = stringResource(CommonStrings.action_retry),
+                onClick = { state.eventSink(ThreadsListEvent.RetryInitialLoad) },
+            )
+        }
+    } else if (!state.isLoading && state.threads.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) {
+            Text(text = stringResource(R.string.screen_threads_empty))
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding + lazyColumnContentPadding,
+            state = lazyListState,
+        ) {
+            itemsIndexed(state.threads, key = { _, row -> row.item.threadId }) { index, row ->
+                ThreadListItemRow(
+                    threadItem = row,
+                    onClick = onThreadClick,
+                )
+
+                if (index < state.threads.size - 1) {
+                    HorizontalDivider()
+                }
+            }
+            if (state.initialLoadFailed) {
+                item {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = stringResource(R.string.screen_threads_load_error))
+                        TextButton(
+                            text = stringResource(CommonStrings.action_retry),
+                            onClick = { state.eventSink(ThreadsListEvent.RetryInitialLoad) },
+                        )
                     }
                 }
-                if (state.initialLoadFailed) {
-                    item {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                            Text(text = stringResource(R.string.screen_threads_load_error))
-                            TextButton(
-                                text = stringResource(CommonStrings.action_retry),
-                                onClick = { state.eventSink(ThreadsListEvent.RetryInitialLoad) },
-                            )
-                        }
-                    }
-                } else if (state.isPaginating) {
-                    item { CircularProgressIndicator(Modifier.padding(16.dp)) }
-                } else if (state.paginationFailed) {
-                    item {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                            Text(text = stringResource(R.string.screen_threads_pagination_error))
-                            TextButton(
-                                text = stringResource(CommonStrings.action_retry),
-                                onClick = { state.eventSink(ThreadsListEvent.RetryPagination) },
-                            )
-                        }
+            } else if (state.isPaginating) {
+                item { CircularProgressIndicator(Modifier.padding(16.dp)) }
+            } else if (state.paginationFailed) {
+                item {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = stringResource(R.string.screen_threads_pagination_error))
+                        TextButton(
+                            text = stringResource(CommonStrings.action_retry),
+                            onClick = { state.eventSink(ThreadsListEvent.RetryPagination) },
+                        )
                     }
                 }
             }
         }
+    }
 
-        if (!state.isLoading && !state.initialLoadFailed && state.threads.isNotEmpty()) {
-            ScrollHelper(lazyListState) {
-                state.eventSink(ThreadsListEvent.Paginate)
-            }
+    if (!state.isLoading && !state.initialLoadFailed && state.threads.isNotEmpty()) {
+        ScrollHelper(lazyListState) {
+            state.eventSink(ThreadsListEvent.Paginate)
         }
     }
 }

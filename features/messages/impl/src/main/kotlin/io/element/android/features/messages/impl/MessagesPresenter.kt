@@ -15,7 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +38,10 @@ import io.element.android.features.messages.impl.messagecomposer.MessageComposer
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerState
 import io.element.android.features.messages.impl.textselection.MessageTextSelectionTarget
 import io.element.android.features.messages.impl.textselection.toTextSelectionTarget
+import io.element.android.features.messages.impl.threads.layout.RoomViewMode
+import io.element.android.features.messages.impl.threads.layout.RoomViewModeStore
+import io.element.android.features.messages.impl.threads.layout.ThreadsLayoutState
+import io.element.android.features.messages.impl.threads.list.ThreadsListPresenter
 import io.element.android.features.messages.impl.timeline.MarkAsFullyRead
 import io.element.android.features.messages.impl.timeline.SelectionAction
 import io.element.android.features.messages.impl.timeline.SelectionState
@@ -100,11 +103,8 @@ import io.element.android.libraries.matrix.ui.room.getDirectRoomMember
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.services.analytics.api.AnalyticsService
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -141,6 +141,8 @@ class MessagesPresenter(
     private val markAsFullyRead: MarkAsFullyRead,
     private val liveLocationShareManager: ActiveLiveLocationShareManager,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
+    private val threadsListPresenter: ThreadsListPresenter,
+    private val roomViewModeStore: RoomViewModeStore,
 ) : Presenter<MessagesState> {
     @AssistedFactory
     interface Factory {
@@ -158,6 +160,9 @@ class MessagesPresenter(
     )
 
     private val markingAsReadAndExiting = AtomicBoolean(false)
+
+    // A thread's own timeline has no Threads | Timeline layout. The mode never changes for a presenter instance.
+    private val hasThreadsLayout = timelineController.mainTimelineMode() !is Timeline.Mode.Thread
 
     @Composable
     override fun present(): MessagesState {
@@ -179,11 +184,14 @@ class MessagesPresenter(
         val pinnedMessagesBannerState = pinnedMessagesBannerPresenter.present()
         val roomCallState = roomCallStatePresenter.present()
         val roomMemberModerationState = roomMemberModerationPresenter.present()
-        val threadsList by produceState(persistentListOf()) {
-            room.threadsListService.subscribeToItemUpdates()
-                .onStart { room.threadsListService.paginate() }
-                .collectLatest { value = it.toImmutableList() }
+        val threadsLayout = if (hasThreadsLayout) {
+            val threadsListState = threadsListPresenter.present()
+            val mode by remember { roomViewModeStore.modeFlow(room.roomId) }.collectAsState(initial = RoomViewMode.Threads)
+            ThreadsLayoutState(mode = mode, threadsList = threadsListState)
+        } else {
+            null
         }
+        OpenSentThreadRoot(timelineState.timelineItems, isThreadsMode = threadsLayout?.mode == RoomViewMode.Threads)
 
         val isCurrentlySharingLiveLocationInRoom by remember { liveLocationShareManager.isCurrentlySharing(room.roomId) }.collectAsState()
 
@@ -335,6 +343,10 @@ class MessagesPresenter(
                 MessagesEvent.DismissTextSelection -> {
                     textSelectionTarget.value = null
                 }
+                is MessagesEvent.SetRoomViewMode -> localCoroutineScope.launch {
+                    roomViewModeStore.setMode(room.roomId, event.mode)
+                }
+                is MessagesEvent.OpenThread -> navigator.navigateToThread(event.threadId, null)
                 is MessagesEvent.CopySelectedText -> {
                     clipboardHelper.copyPlainText(event.text) {
                         snackbarDispatcher.post(SnackbarMessage(CommonStrings.common_copied_to_clipboard))
@@ -388,7 +400,7 @@ class MessagesPresenter(
             topBarSharedHistoryIcon = topBarSharedHistoryIcon,
             successorRoom = roomInfo.successorRoom,
             threads = Threads(
-                hasThreads = threadsList.isNotEmpty(),
+                hasThreads = threadsLayout?.threadsList?.threads?.isNotEmpty() == true,
                 // TODO calculate this properly based on the thread list and the read state of each thread
                 hasUnreadThreads = false,
             ),
@@ -397,8 +409,44 @@ class MessagesPresenter(
                 !timelineState.isSelectionModeActive,
             redactEventAction = redactEventAction.value,
             textSelectionTarget = textSelectionTarget.value,
+            threadsLayout = threadsLayout,
             eventSink = ::handleEvent,
         )
+    }
+
+    /**
+     * In Threads mode the composer starts new threads, as on Web: once a message sent from it reaches the server, open its thread.
+     * Sending returns no event id, so the sent root is the next own local echo appearing while in Threads mode.
+     */
+    @Composable
+    private fun OpenSentThreadRoot(timelineItems: List<TimelineItem>, isThreadsMode: Boolean) {
+        var knownLocalEchoIds by remember { mutableStateOf<Set<UniqueId>?>(null) }
+        var pendingRootId by remember { mutableStateOf<UniqueId?>(null) }
+        LaunchedEffect(timelineItems, isThreadsMode) {
+            // Wait for the first loaded items, so that echoes still unsent from earlier are known rather than new.
+            if (timelineItems.isEmpty()) return@LaunchedEffect
+            val localEchoIds = timelineItems.mapNotNullTo(mutableSetOf()) { item ->
+                (item as? TimelineItem.Event)?.takeIf { it.isMine && !it.isRemote }?.id
+            }
+            val known = knownLocalEchoIds
+            knownLocalEchoIds = localEchoIds
+            if (!isThreadsMode) {
+                pendingRootId = null
+                return@LaunchedEffect
+            }
+            if (known != null) {
+                localEchoIds.firstOrNull { it !in known }?.let { pendingRootId = it }
+            }
+            val pending = pendingRootId ?: return@LaunchedEffect
+            val root = timelineItems.findEventByUniqueId(pending)
+            val rootEventId = root?.eventId
+            if (root == null) {
+                pendingRootId = null
+            } else if (rootEventId != null) {
+                pendingRootId = null
+                navigator.navigateToThread(rootEventId.toThreadId(), null)
+            }
+        }
     }
 
     private fun RoomInfo.sharedHistoryIcon(): SharedHistoryIcon {

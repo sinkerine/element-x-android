@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -87,6 +88,8 @@ import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBan
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerView
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerViewDefaults
 import io.element.android.features.messages.impl.textselection.MessageTextSelectionOverlay
+import io.element.android.features.messages.impl.threads.layout.RoomViewModeSwitch
+import io.element.android.features.messages.impl.threads.list.ThreadsListContent
 import io.element.android.features.messages.impl.timeline.FOCUS_ON_PINNED_EVENT_DEBOUNCE_DURATION_IN_MILLIS
 import io.element.android.features.messages.impl.timeline.SelectionAction
 import io.element.android.features.messages.impl.timeline.SelectionState
@@ -339,7 +342,7 @@ fun MessagesView(
                                 threadHeader()
                             }
                         }
-                        else -> {
+                        else -> Column {
                             MessagesViewTopBar(
                                 roomName = state.roomName,
                                 roomAvatar = state.roomAvatar,
@@ -352,13 +355,21 @@ fun MessagesView(
                                 onRoomDetailsClick = { hidingKeyboard { onRoomDetailsClick() } },
                                 menuActions = {
                                     MessagesMenuActions(
-                                        displayThreads = state.timelineState.timelineMode !is Timeline.Mode.Thread && state.threads.hasThreads,
+                                        displayThreads = state.timelineState.timelineMode !is Timeline.Mode.Thread &&
+                                            state.threads.hasThreads &&
+                                            !state.isThreadsMode,
                                         roomCallState = state.roomCallState,
                                         onJoinCallClick = onJoinCallClick,
                                         onThreadsListClick = onThreadsListClick
                                     )
                                 }
                             )
+                            state.threadsLayout?.let { layout ->
+                                RoomViewModeSwitch(
+                                    mode = layout.mode,
+                                    onModeChange = { mode -> hidingKeyboard { state.eventSink(MessagesEvent.SetRoomViewMode(mode)) } },
+                                )
+                            }
                         }
                     }
                 },
@@ -686,7 +697,18 @@ private fun MessagesViewContent(
             )
         }
 
-        Box {
+        val threadsLayout = state.threadsLayout
+        if (threadsLayout != null && state.isThreadsMode) {
+            Box {
+                ThreadsListContent(
+                    state = threadsLayout.threadsList,
+                    onThreadClick = { state.eventSink(MessagesEvent.OpenThread(it)) },
+                    contentPadding = PaddingValues(0.dp),
+                )
+                knockRequestsBannerView()
+            }
+        } else {
+            Box {
             val scrollBehavior = PinnedMessagesBannerViewDefaults.rememberScrollBehavior(
                 pinnedMessagesCount = (state.pinnedMessagesBannerState as? PinnedMessagesBannerState.Visible)?.pinnedMessagesCount() ?: 0,
             )
@@ -751,6 +773,7 @@ private fun MessagesViewContent(
                 knockRequestsBannerView()
             }
         }
+        }
     }
 }
 
@@ -791,6 +814,7 @@ private fun MessagesViewComposerBottomSheetContents(
                     MessageComposerView(
                         state = state.composerState,
                         voiceMessageState = state.voiceMessageComposerState,
+                        placeholder = if (state.isThreadsMode) stringResource(R.string.screen_room_new_thread_placeholder) else null,
                         // The weight keeps the emoji picker below at its height while the composer fills the remaining space.
                         modifier = Modifier
                             .fillMaxWidth()

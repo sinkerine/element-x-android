@@ -52,6 +52,10 @@ import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBan
 import io.element.android.features.messages.impl.pinned.banner.aLoadedPinnedMessagesBannerState
 import io.element.android.features.messages.impl.textselection.MessageTextSelectionTarget
 import io.element.android.features.messages.impl.textselection.SelectableContent
+import io.element.android.features.messages.impl.threads.layout.RoomViewMode
+import io.element.android.features.messages.impl.threads.layout.ThreadsLayoutState
+import io.element.android.features.messages.impl.threads.list.aThreadListRowItem
+import io.element.android.features.messages.impl.threads.list.aThreadsListState
 import io.element.android.features.messages.impl.timeline.FOCUS_ON_PINNED_EVENT_DEBOUNCE_DURATION_IN_MILLIS
 import io.element.android.features.messages.impl.timeline.SelectionAction
 import io.element.android.features.messages.impl.timeline.SelectionState
@@ -146,6 +150,28 @@ class MessagesViewTest : RobolectricTest() {
         runOnIdle {
             assertEquals("Edited unsent draft", activity!!.window.decorView.findViewWithTag<EditText>(TestTags.plainTextEditor.value).text.toString())
         }
+    }
+
+    @Test
+    fun `Threads mode lists threads, opens a selected thread and switches to Timeline`() = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<MessagesEvent>()
+        val threadId = ThreadId("\$offsite-thread")
+        setMessagesView(
+            state = aMessagesState(
+                threadsLayout = ThreadsLayoutState(
+                    mode = RoomViewMode.Threads,
+                    threadsList = aThreadsListState(
+                        threads = persistentListOf(aThreadListRowItem(threadId = threadId, rootEventText = "Plan the offsite")),
+                    ),
+                ),
+                eventSink = eventsRecorder,
+            ),
+        )
+        onNodeWithText("Plan the offsite").performClick()
+        clickOn(R.string.screen_room_mode_timeline)
+        eventsRecorder.assertList(
+            listOf(MessagesEvent.OpenThread(threadId), MessagesEvent.SetRoomViewMode(RoomViewMode.Timeline))
+        )
     }
 
     @Test

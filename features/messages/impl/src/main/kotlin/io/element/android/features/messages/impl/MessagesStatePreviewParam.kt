@@ -24,6 +24,9 @@ import io.element.android.features.messages.impl.messagecomposer.aMessageCompose
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerState
 import io.element.android.features.messages.impl.pinned.banner.aLoadedPinnedMessagesBannerState
 import io.element.android.features.messages.impl.textselection.MessageTextSelectionTarget
+import io.element.android.features.messages.impl.threads.layout.RoomViewMode
+import io.element.android.features.messages.impl.threads.layout.ThreadsLayoutState
+import io.element.android.features.messages.impl.threads.list.aThreadsListState
 import io.element.android.features.messages.impl.timeline.TimelineState
 import io.element.android.features.messages.impl.timeline.aTimelineItemList
 import io.element.android.features.messages.impl.timeline.aTimelineState
@@ -96,6 +99,8 @@ open class MessagesStatePreviewParam : PreviewParameterProvider<MessagesState> {
                 identityChangeState = anIdentityChangeState(listOf(aRoomMemberIdentityStateChange()))
             ),
             aMessagesState(redactEventAction = MessagesState.ConfirmingRedaction(EventId("\$anEventId"))),
+            aMessagesState(threadsLayout = ThreadsLayoutState(RoomViewMode.Threads, aThreadsListState())),
+            aMessagesState(threadsLayout = ThreadsLayoutState(RoomViewMode.Timeline, aThreadsListState())),
         )
 }
 
@@ -137,6 +142,7 @@ fun aMessagesState(
     eventSink: (MessagesEvent) -> Unit = {},
     redactEventAction: AsyncAction<Unit> = AsyncAction.Uninitialized,
     textSelectionTarget: MessageTextSelectionTarget? = null,
+    threadsLayout: ThreadsLayoutState? = null,
 ) = MessagesState(
     roomId = RoomId("!id:domain"),
     roomName = roomName,
@@ -169,6 +175,7 @@ fun aMessagesState(
     dmUserStatus = dmUserStatus,
     redactEventAction = redactEventAction,
     textSelectionTarget = textSelectionTarget,
+    threadsLayout = threadsLayout,
     eventSink = eventSink,
 )
 

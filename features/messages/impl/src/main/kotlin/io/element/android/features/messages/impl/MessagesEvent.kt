@@ -9,7 +9,9 @@
 package io.element.android.features.messages.impl
 
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
+import io.element.android.features.messages.impl.threads.layout.RoomViewMode
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
+import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.timeline.item.event.EventOrTransactionId
 import io.element.android.libraries.matrix.api.user.MatrixUser
 
@@ -26,6 +28,8 @@ sealed interface MessagesEvent {
     data object ConfirmSelectionAction : MessagesEvent
     data object DismissTextSelection : MessagesEvent
     data class CopySelectedText(val text: String) : MessagesEvent
+    data class SetRoomViewMode(val mode: RoomViewMode) : MessagesEvent
+    data class OpenThread(val threadId: ThreadId) : MessagesEvent
 }
 
 enum class InviteDialogAction {

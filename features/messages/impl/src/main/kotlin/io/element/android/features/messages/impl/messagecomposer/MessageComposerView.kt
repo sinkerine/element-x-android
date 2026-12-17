@@ -58,6 +58,7 @@ internal fun MessageComposerView(
     state: MessageComposerState,
     voiceMessageState: VoiceMessageComposerState,
     modifier: Modifier = Modifier,
+    placeholder: String? = null,
 ) {
     val view = LocalView.current
     fun sendMessage() {
@@ -127,6 +128,7 @@ internal fun MessageComposerView(
         onSendMessage = ::sendMessage,
         composerMode = state.mode,
         isInThreadTimeline = state.isInThreadTimeline,
+        customPlaceholder = placeholder,
         showTextFormatting = state.showTextFormatting,
         onResetComposerMode = ::onCloseSpecialMode,
         onAddAttachment = ::onAddAttachment,

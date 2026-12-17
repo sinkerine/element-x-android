@@ -21,13 +21,19 @@ import io.element.android.features.messages.impl.actionlist.anActionListState
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.crypto.identity.anIdentityChangeState
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
+import io.element.android.features.messages.impl.fixtures.aTimelineItemContentFactory
 import io.element.android.features.messages.impl.link.aLinkState
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerEvent
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerState
 import io.element.android.features.messages.impl.messagecomposer.aMessageComposerState
+import io.element.android.features.messages.impl.messagesummary.FakeMessageSummaryFormatter
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerState
 import io.element.android.features.messages.impl.pinned.banner.aLoadedPinnedMessagesBannerState
 import io.element.android.features.messages.impl.textselection.SelectableContent
+import io.element.android.features.messages.impl.threads.layout.FakeRoomViewModeStore
+import io.element.android.features.messages.impl.threads.layout.RoomViewMode
+import io.element.android.features.messages.impl.threads.layout.RoomViewModeStore
+import io.element.android.features.messages.impl.threads.list.ThreadsListPresenter
 import io.element.android.features.messages.impl.threads.list.aThreadListItem
 import io.element.android.features.messages.impl.timeline.FakeMarkAsFullyRead
 import io.element.android.features.messages.impl.timeline.MarkAsFullyRead
@@ -59,6 +65,7 @@ import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.mimetype.MimeTypes
+import io.element.android.libraries.dateformatter.test.FakeDateFormatter
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
@@ -68,6 +75,7 @@ import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.ThreadId
+import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.core.toThreadId
 import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
@@ -1494,6 +1502,86 @@ class MessagesPresenterTest {
         }
     }
 
+    @Test
+    fun `present - the room opens in Threads mode and remembers a switch to Timeline`() = runTest {
+        val presenter = createMessagesPresenter()
+        presenter.testWithLifecycleOwner {
+            var state = awaitItem()
+            assertThat(state.threadsLayout?.mode).isEqualTo(RoomViewMode.Threads)
+            assertThat(state.isThreadsMode).isTrue()
+
+            state.eventSink(MessagesEvent.SetRoomViewMode(RoomViewMode.Timeline))
+            while (state.threadsLayout?.mode != RoomViewMode.Timeline) state = awaitItem()
+            assertThat(state.isThreadsMode).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a thread's own timeline has no Threads layout`() = runTest {
+        val presenter = createMessagesPresenter(timeline = FakeTimeline(mode = Timeline.Mode.Thread(A_THREAD_ID)))
+        presenter.testWithLifecycleOwner {
+            val state = awaitItem()
+            assertThat(state.threadsLayout).isNull()
+            assertThat(state.isThreadsMode).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - selecting a thread in Threads mode opens it`() = runTest {
+        val onOpenThread = lambdaRecorder<ThreadId, EventId?, Unit> { _, _ -> }
+        val presenter = createMessagesPresenter(navigator = FakeMessagesNavigator(onOpenThreadLambda = onOpenThread))
+        presenter.testWithLifecycleOwner {
+            awaitItem().eventSink(MessagesEvent.OpenThread(A_THREAD_ID))
+            onOpenThread.assertions().isCalledOnce().with(value(A_THREAD_ID), value(null))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a message sent in Threads mode opens its thread once it reaches the server`() = runTest {
+        val onOpenThread = lambdaRecorder<ThreadId, EventId?, Unit> { _, _ -> }
+        val existing = aTimelineItemEvent(eventId = AN_EVENT_ID)
+        val localEcho = aTimelineItemEvent(isMine = true).copy(id = UniqueId("local-echo"), eventId = null)
+        val timelineItems = MutableStateFlow(persistentListOf<TimelineItem>(existing))
+        val presenter = createMessagesPresenter(
+            navigator = FakeMessagesNavigator(onOpenThreadLambda = onOpenThread),
+            timelinePresenter = { aTimelineState(timelineItems = timelineItems.collectAsState().value) },
+        )
+        presenter.testWithLifecycleOwner {
+            awaitItem()
+            timelineItems.value = persistentListOf(localEcho, existing)
+            runCurrent()
+            onOpenThread.assertions().isNeverCalled()
+
+            timelineItems.value = persistentListOf(localEcho.copy(eventId = AN_EVENT_ID_2), existing)
+            runCurrent()
+            onOpenThread.assertions().isCalledOnce().with(value(AN_EVENT_ID_2.toThreadId()), value(null))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a message sent in Timeline mode does not open a thread`() = runTest {
+        val viewModeStore = FakeRoomViewModeStore().apply { setMode(A_ROOM_ID, RoomViewMode.Timeline) }
+        val localEcho = aTimelineItemEvent(isMine = true).copy(id = UniqueId("local-echo"), eventId = null)
+        val timelineItems = MutableStateFlow(persistentListOf<TimelineItem>(aTimelineItemEvent(eventId = AN_EVENT_ID)))
+        val presenter = createMessagesPresenter(
+            timelinePresenter = { aTimelineState(timelineItems = timelineItems.collectAsState().value) },
+            roomViewModeStore = viewModeStore,
+        )
+        presenter.testWithLifecycleOwner {
+            awaitItem()
+            timelineItems.value = persistentListOf(localEcho, *timelineItems.value.toTypedArray())
+            runCurrent()
+            timelineItems.value = persistentListOf(localEcho.copy(eventId = AN_EVENT_ID_2), *timelineItems.value.drop(1).toTypedArray())
+            runCurrent()
+            // The default FakeMessagesNavigator fails the test if a thread is opened.
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun roomPermissions(
         canStartCall: Boolean = true,
         canRedactOther: Boolean = true,
@@ -1846,6 +1934,7 @@ class MessagesPresenterTest {
         addRecentEmoji: AddRecentEmoji = AddRecentEmoji { _ -> lambdaError() },
         markAsFullyRead: MarkAsFullyRead = FakeMarkAsFullyRead(),
         liveLocationShareManager: FakeActiveLiveLocationShareManager = FakeActiveLiveLocationShareManager(),
+        roomViewModeStore: RoomViewModeStore = FakeRoomViewModeStore(),
     ): MessagesPresenter {
         return MessagesPresenter(
             navigator = navigator,
@@ -1882,6 +1971,13 @@ class MessagesPresenterTest {
             markAsFullyRead = markAsFullyRead,
             liveLocationShareManager = liveLocationShareManager,
             sessionCoroutineScope = backgroundScope,
+            threadsListPresenter = ThreadsListPresenter(
+                room = joinedRoom,
+                timelineItemContentFactory = aTimelineItemContentFactory(),
+                messageSummaryFormatter = FakeMessageSummaryFormatter(),
+                dateFormatter = FakeDateFormatter(),
+            ),
+            roomViewModeStore = roomViewModeStore,
         )
     }
 }

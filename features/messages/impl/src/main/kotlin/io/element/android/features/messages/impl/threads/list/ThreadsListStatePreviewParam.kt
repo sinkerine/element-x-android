@@ -24,7 +24,7 @@ internal class ThreadsListStatePreviewParam : PreviewParameterProvider<ThreadsLi
     )
 }
 
-private fun aThreadsListState(
+internal fun aThreadsListState(
     threads: kotlinx.collections.immutable.ImmutableList<ThreadListRowItem> =
         List(10) { aThreadListRowItem(threadId = ThreadId("\$thread-$it")) }.toImmutableList(),
     isLoading: Boolean = false,
