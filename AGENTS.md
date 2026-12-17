@@ -139,7 +139,7 @@ SDK-private builds use `tools/sdk/build-gallery-private-sdk`; see `tools/sdk/thr
 
 ### Local APK Signing Key
 
-- The locally generated APK signing key is stored outside the repository at `/home/sinkerine/.local/share/element-x-local-signing-0550e5GE/`.
+- The locally generated APK signing key is stored outside the repository at `/pool/main/storage/secrets/element-x-android-signing/`. It replaced the earlier key in `~/.local/share/element-x-local-signing-0550e5GE/` on December 17, 2026; its certificate SHA-256 digest is `d2dfd2b9445dab55b34505abe95e5fa6f07ea8ac95c97577fa9686362e10f1b6`.
 - `element-x-local.jks` is the canonical key for locally distributed APKs; its alias is `element-x-local`. `password` stores the keystore password. Both files have owner-only permissions, and the directory is owner-only.
 - Gradle release builds currently use `app/signature/debug.keystore`. Treat those outputs as staging APKs only; re-sign primary and second APKs with `element-x-local.jks` before distribution. Set `ELEMENT_X_KEYSTORE_PATH`, `ELEMENT_X_KEYSTORE_PASSWORD`, and `ELEMENT_X_KEY_PASSWORD` from the local secure setup. Do not assume `tools/release/releaseV2.sh` is compatible: it currently hard-codes alias `elementx`.
 - Use the same signing certificate for both APKs and every later APK release. Before publishing, verify each APK with `apksigner` and confirm their signer SHA-256 digests match. Never rotate or regenerate the key for an installed package unless planning a user migration.

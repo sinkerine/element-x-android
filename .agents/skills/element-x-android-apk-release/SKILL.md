@@ -30,9 +30,9 @@ For a long build, redirect output to an ignored file under `build/adb-install/`,
 
 The Gradle release configuration currently uses the debug key. Treat its output as staging and re-sign it before installation. Follow `AGENTS.md` if key locations or build configuration change.
 
-- Keystore: `/home/sinkerine/.local/share/element-x-local-signing-0550e5GE/element-x-local.jks`
+- Keystore: `/pool/main/storage/secrets/element-x-android-signing/element-x-local.jks`
 - Alias: `element-x-local`
-- Password file: `/home/sinkerine/.local/share/element-x-local-signing-0550e5GE/password`
+- Password file: `/pool/main/storage/secrets/element-x-android-signing/password`
 - Keep all secrets local; never print password contents or put them in command arguments, logs, commits, or uploads.
 
 Use `apksigner sign --ks ... --ks-key-alias element-x-local --ks-pass file:<password-file> --out <signed-apk> <staging-apk>`. With this keystore, omit `--key-pass`: it uses the keystore password. Passing the same password file for both options can exhaust the file reader and fail with an end-of-file error.
@@ -42,8 +42,10 @@ Save the signed artifact under ignored `build/adb-install/`, including the commi
 Confirm its signer SHA-256 digest matches the installed app. If needed, resolve the installed base APK via `adb -s <serial> shell pm path io.element.android.x`, pull it into `build/adb-install/`, and inspect it with `apksigner verify --print-certs`. The established local certificate SHA-256 digest is:
 
 ```text
-35275590b3299773b1749f2348f96ed558b11f98906f6b4a2cfec799c9f02c4a
+d2dfd2b9445dab55b34505abe95e5fa6f07ea8ac95c97577fa9686362e10f1b6
 ```
+
+This key replaced an earlier one (`35275590…`) on December 17, 2026. A device that still has an APK signed with the earlier key cannot be updated in place. Ask the user before the one-time reinstall, which removes the app's local data and sessions.
 
 A mismatch requires resolving the signing setup; do not uninstall the app, regenerate the key, or wipe data to work around it. When distributing both primary and second APKs, sign both with the same canonical key and verify their signer digests match.
 
