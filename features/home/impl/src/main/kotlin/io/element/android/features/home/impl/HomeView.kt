@@ -204,9 +204,6 @@ private fun HomeScaffold(
                 selectedNavigationItem = state.currentHomeNavigationBarItem,
                 currentUserAndNeighbors = state.currentUserAndNeighbors,
                 showAvatarIndicator = state.showAvatarIndicator,
-                showThreadsButton = state.showThreads,
-                isThreadsDrawerOpen = state.isThreadsDrawerOpen,
-                onThreadsClick = { state.eventSink(HomeEvent.OpenThreadsDrawer) },
                 areSearchResultsDisplayed = if (roomListState.globalSearchState.isEnabled) {
                     roomListState.globalSearchState.isSearchActive
                 } else {

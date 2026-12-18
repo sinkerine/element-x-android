@@ -27,8 +27,6 @@ open class HomeStatePreviewParam : PreviewParameterProvider<HomeState> {
         get() = sequenceOf(
             aHomeState(),
             aHomeState(hasNetworkConnection = false),
-            aHomeState(showThreads = true),
-            aHomeState(showThreads = true, isThreadsDrawerOpen = true),
             aHomeState(snackbarMessage = SnackbarMessage(CommonStrings.common_verification_complete)),
             aHomeState(
                 roomListState = aRoomListState(
@@ -65,8 +63,6 @@ internal fun aHomeState(
     roomListState: RoomListState = aRoomListState(),
     homeSpacesState: HomeSpacesState = aHomeSpacesState(),
     canReportBug: Boolean = true,
-    showThreads: Boolean = false,
-    isThreadsDrawerOpen: Boolean = false,
     showMultiAccountAnnouncement: Boolean = false,
     totalUnreadCount: Long = 0L,
     eventSink: (HomeEvent) -> Unit = {}
@@ -76,10 +72,6 @@ internal fun aHomeState(
     hasNetworkConnection = hasNetworkConnection,
     snackbarMessage = snackbarMessage,
     canReportBug = canReportBug,
-    showThreads = showThreads,
-    isThreadsDrawerOpen = isThreadsDrawerOpen,
-    threadsUnreadCount = 0,
-    threadsHaveMention = false,
     showMultiAccountAnnouncement = showMultiAccountAnnouncement,
     currentHomeNavigationBarItem = currentHomeNavigationBarItem,
     roomListState = roomListState,
