@@ -1540,7 +1540,7 @@ class MessagesPresenterTest {
     }
 
     @Test
-    fun `present - a message sent in Threads mode opens its thread once it reaches the server`() = runTest {
+    fun `present - a message sent in Threads mode stays in the thread list once it reaches the server`() = runTest {
         val onOpenThread = lambdaRecorder<ThreadId, EventId?, Unit> { _, _ -> }
         val existing = aTimelineItemEvent(eventId = AN_EVENT_ID)
         val localEcho = aTimelineItemEvent(isMine = true).copy(id = UniqueId("local-echo"), eventId = null)
@@ -1550,14 +1550,16 @@ class MessagesPresenterTest {
             timelinePresenter = { aTimelineState(timelineItems = timelineItems.collectAsState().value) },
         )
         presenter.testWithLifecycleOwner {
-            awaitItem()
+            val initialState = awaitItem()
+            assertThat(initialState.isThreadsMode).isTrue()
             timelineItems.value = persistentListOf(localEcho, existing)
             runCurrent()
             onOpenThread.assertions().isNeverCalled()
 
             timelineItems.value = persistentListOf(localEcho.copy(eventId = AN_EVENT_ID_2), existing)
             runCurrent()
-            onOpenThread.assertions().isCalledOnce().with(value(AN_EVENT_ID_2.toThreadId()), value(null))
+            onOpenThread.assertions().isNeverCalled()
+            assertThat(expectMostRecentItem().isThreadsMode).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }

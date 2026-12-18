@@ -191,7 +191,6 @@ class MessagesPresenter(
         } else {
             null
         }
-        OpenSentThreadRoot(timelineState.timelineItems, isThreadsMode = threadsLayout?.mode == RoomViewMode.Threads)
 
         val isCurrentlySharingLiveLocationInRoom by remember { liveLocationShareManager.isCurrentlySharing(room.roomId) }.collectAsState()
 
@@ -412,41 +411,6 @@ class MessagesPresenter(
             threadsLayout = threadsLayout,
             eventSink = ::handleEvent,
         )
-    }
-
-    /**
-     * In Threads mode the composer starts new threads, as on Web: once a message sent from it reaches the server, open its thread.
-     * Sending returns no event id, so the sent root is the next own local echo appearing while in Threads mode.
-     */
-    @Composable
-    private fun OpenSentThreadRoot(timelineItems: List<TimelineItem>, isThreadsMode: Boolean) {
-        var knownLocalEchoIds by remember { mutableStateOf<Set<UniqueId>?>(null) }
-        var pendingRootId by remember { mutableStateOf<UniqueId?>(null) }
-        LaunchedEffect(timelineItems, isThreadsMode) {
-            // Wait for the first loaded items, so that echoes still unsent from earlier are known rather than new.
-            if (timelineItems.isEmpty()) return@LaunchedEffect
-            val localEchoIds = timelineItems.mapNotNullTo(mutableSetOf()) { item ->
-                (item as? TimelineItem.Event)?.takeIf { it.isMine && !it.isRemote }?.id
-            }
-            val known = knownLocalEchoIds
-            knownLocalEchoIds = localEchoIds
-            if (!isThreadsMode) {
-                pendingRootId = null
-                return@LaunchedEffect
-            }
-            if (known != null) {
-                localEchoIds.firstOrNull { it !in known }?.let { pendingRootId = it }
-            }
-            val pending = pendingRootId ?: return@LaunchedEffect
-            val root = timelineItems.findEventByUniqueId(pending)
-            val rootEventId = root?.eventId
-            if (root == null) {
-                pendingRootId = null
-            } else if (rootEventId != null) {
-                pendingRootId = null
-                navigator.navigateToThread(rootEventId.toThreadId(), null)
-            }
-        }
     }
 
     private fun RoomInfo.sharedHistoryIcon(): SharedHistoryIcon {
