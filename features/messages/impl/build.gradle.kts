@@ -28,7 +28,7 @@ setupDependencyInjection()
 dependencies {
     implementation(projects.features.threads.api)
     testImplementation(projects.features.threads.test)
-    testImplementation(projects.features.threads.impl)
+    testImplementation(projects.features.home.impl)
     api(projects.features.messages.api)
     implementation(projects.libraries.sessionStorage.api)
     testImplementation(projects.libraries.sessionStorage.test)

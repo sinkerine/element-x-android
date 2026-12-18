@@ -18,7 +18,6 @@ import io.element.android.features.home.impl.roomlist.aRoomListState
 import io.element.android.features.home.impl.spaces.HomeSpacesState
 import io.element.android.features.home.impl.spaces.aHomeSpacesState
 import io.element.android.features.rageshake.api.RageshakeFeatureAvailability
-import io.element.android.features.threads.test.FakeThreadsDrawer
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
 import io.element.android.libraries.featureflag.api.FeatureFlagService
@@ -165,37 +164,13 @@ class HomePresenterTest {
     }
 
     @Test
-    fun `threads button mirrors drawer flows without a badge`() = runTest {
-        val drawer = FakeThreadsDrawer()
-        drawer.isEnabled.value = false
-        createHomePresenter(threadsDrawer = drawer).test {
-            var state = awaitItem()
-            assertThat(state.showThreads).isFalse()
-            assertThat(state.isThreadsDrawerOpen).isFalse()
-            drawer.isEnabled.value = true
-            while (!state.showThreads) state = awaitItem()
-            state.eventSink(HomeEvent.OpenThreadsDrawer)
-            while (!state.isThreadsDrawerOpen) state = awaitItem()
-            assertThat(drawer.calls).containsExactly("open")
-            assertThat(state.threadsUnreadCount).isEqualTo(0)
-            assertThat(state.threadsHaveMention).isFalse()
-            drawer.isOpen.value = false
-            drawer.isEnabled.value = false
-            while (state.showThreads || state.isThreadsDrawerOpen) state = awaitItem()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun `old Threads ordinal restores Chats`() {
         assertThat(HomeNavigationBarItem.from(2)).isEqualTo(HomeNavigationBarItem.Chats)
     }
 
     @Test
     fun `present - NavigationBar change`() = runTest {
-        val drawer = FakeThreadsDrawer()
         val presenter = createHomePresenter(
-            threadsDrawer = drawer,
             sessionStore = InMemorySessionStore(
                 updateUserProfileResult = { _, _, _, _ -> },
             ),
@@ -206,7 +181,6 @@ class HomePresenterTest {
             initialState.eventSink(HomeEvent.SelectHomeNavigationBarItem(HomeNavigationBarItem.Spaces))
             val finalState = awaitItem()
             assertThat(finalState.currentHomeNavigationBarItem).isEqualTo(HomeNavigationBarItem.Spaces)
-            assertThat(drawer.calls).isEmpty()
         }
     }
 
@@ -345,7 +319,6 @@ internal fun TestScope.createHomePresenter(
     indicatorService: IndicatorService = FakeIndicatorService(),
     homeSpacesPresenter: Presenter<HomeSpacesState> = Presenter { aHomeSpacesState() },
     sessionStore: SessionStore = InMemorySessionStore(),
-    threadsDrawer: FakeThreadsDrawer = FakeThreadsDrawer(),
     announcementService: AnnouncementService = FakeAnnouncementService(),
     featureFlagService: FeatureFlagService = FakeFeatureFlagService(),
     appCoroutineScope: CoroutineScope = backgroundScope,
@@ -358,7 +331,6 @@ internal fun TestScope.createHomePresenter(
     homeSpacesPresenter = homeSpacesPresenter,
     rageshakeFeatureAvailability = rageshakeFeatureAvailability,
     sessionStore = sessionStore,
-    threadsDrawer = threadsDrawer,
     announcementService = announcementService,
     featureFlagService = featureFlagService,
     appCoroutineScope = appCoroutineScope,

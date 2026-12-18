@@ -9,7 +9,6 @@
 package io.element.android.features.home.impl
 
 sealed interface HomeEvent {
-    data object OpenThreadsDrawer : HomeEvent
     data class SelectHomeNavigationBarItem(val item: HomeNavigationBarItem) : HomeEvent
     data object DismissMultiAccountAnnouncement : HomeEvent
     data object DismissSwipeAvatarAnnouncement : HomeEvent

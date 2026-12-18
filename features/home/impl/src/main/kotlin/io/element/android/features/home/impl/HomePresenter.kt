@@ -24,7 +24,6 @@ import io.element.android.features.announcement.api.AnnouncementService
 import io.element.android.features.home.impl.roomlist.RoomListState
 import io.element.android.features.home.impl.spaces.HomeSpacesState
 import io.element.android.features.rageshake.api.RageshakeFeatureAvailability
-import io.element.android.features.threads.api.ThreadsDrawer
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
 import io.element.android.libraries.designsystem.utils.snackbar.collectSnackbarMessageAsState
@@ -51,7 +50,6 @@ class HomePresenter(
     private val homeSpacesPresenter: Presenter<HomeSpacesState>,
     private val rageshakeFeatureAvailability: RageshakeFeatureAvailability,
     private val sessionStore: SessionStore,
-    private val threadsDrawer: ThreadsDrawer,
     private val announcementService: AnnouncementService,
     private val featureFlagService: FeatureFlagService,
     @AppCoroutineScope
@@ -61,8 +59,6 @@ class HomePresenter(
 
     @Composable
     override fun present(): HomeState {
-        val showThreads by threadsDrawer.isEnabled.collectAsState()
-        val isThreadsDrawerOpen by threadsDrawer.isOpen.collectAsState()
         val coroutineScope = rememberCoroutineScope()
         val matrixUser by client.userProfile.collectAsState()
         val totalUnreadCount by client.totalUnreadCountFlow.collectAsState()
@@ -119,7 +115,6 @@ class HomePresenter(
                 is HomeEvent.SelectHomeNavigationBarItem -> {
                     currentHomeNavigationBarItemOrdinal = event.item.ordinal
                 }
-                HomeEvent.OpenThreadsDrawer -> threadsDrawer.open()
                 // The user is switching account, which destroys this presenter, so use the app scope to not be cancelled.
                 HomeEvent.DismissSwipeAvatarAnnouncement -> appCoroutineScope.launch {
                     announcementService.onAnnouncementDismissed(Announcement.SwipeAvatarToSwitchAccount)
@@ -140,10 +135,6 @@ class HomePresenter(
             homeSpacesState = homeSpacesState,
             snackbarMessage = snackbarMessage,
             canReportBug = canReportBug,
-            showThreads = showThreads,
-            isThreadsDrawerOpen = isThreadsDrawerOpen,
-            threadsUnreadCount = 0,
-            threadsHaveMention = false,
             showMultiAccountAnnouncement = showMultiAccountAnnouncement,
             totalUnreadCount = totalUnreadCount,
             eventSink = ::handleEvent,

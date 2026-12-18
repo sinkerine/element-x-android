@@ -112,9 +112,6 @@ fun HomeTopBar(
     displayFilters: Boolean,
     filtersState: RoomListFiltersState,
     spaceFiltersState: SpaceFiltersState,
-    showThreadsButton: Boolean,
-    isThreadsDrawerOpen: Boolean,
-    onThreadsClick: () -> Unit,
     modifier: Modifier = Modifier,
     unreadChatCount: Int = 0,
     isMarkingAllAsRead: Boolean = false,
@@ -158,17 +155,12 @@ fun HomeTopBar(
                 }
             },
             navigationIcon = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    NavigationIcon(
-                        currentUserAndNeighbors = currentUserAndNeighbors,
-                        showAvatarIndicator = showAvatarIndicator,
-                        onAccountSwitch = onAccountSwitch,
-                        onClick = onOpenSettings,
-                    )
-                    if (showThreadsButton) {
-                        ThreadsDrawerButton(isThreadsDrawerOpen, onThreadsClick)
-                    }
-                }
+                NavigationIcon(
+                    currentUserAndNeighbors = currentUserAndNeighbors,
+                    showAvatarIndicator = showAvatarIndicator,
+                    onAccountSwitch = onAccountSwitch,
+                    onClick = onOpenSettings,
+                )
             },
             actions = {
                 if (selectedNavigationItem == HomeNavigationBarItem.Chats) {
@@ -241,17 +233,6 @@ internal fun MarkAllAsReadRowPreview() = ElementPreview {
         MarkAllAsReadRow(unreadChatCount = 12, isMarkingAllAsRead = false, onClick = {})
         MarkAllAsReadRow(unreadChatCount = 12, isMarkingAllAsRead = true, onClick = {})
         MarkAllAsReadRow(unreadChatCount = 0, isMarkingAllAsRead = false, onClick = {})
-    }
-}
-
-@Composable
-private fun ThreadsDrawerButton(isOpen: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.testTag(TestTags.homeThreadsButton)) {
-        Icon(
-            imageVector = if (isOpen) CompoundIcons.ThreadsSolid() else CompoundIcons.Threads(),
-            tint = if (isOpen) ElementTheme.colors.iconAccentPrimary else ElementTheme.colors.iconSecondary,
-            contentDescription = stringResource(CommonStrings.screen_home_tab_threads),
-        )
     }
 }
 
@@ -506,9 +487,6 @@ internal fun HomeTopBarPreview() = ElementPreview {
         selectedNavigationItem = HomeNavigationBarItem.Chats,
         currentUserAndNeighbors = persistentListOf(aMatrixUser(id = "@id:domain", displayName = USER_NAME_ALICE)),
         showAvatarIndicator = false,
-        showThreadsButton = true,
-        isThreadsDrawerOpen = false,
-        onThreadsClick = {},
         areSearchResultsDisplayed = false,
         scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState()),
         onOpenSettings = {},
@@ -529,9 +507,6 @@ internal fun HomeTopBarSpaceFiltersSelectedPreview() = ElementPreview {
         selectedNavigationItem = HomeNavigationBarItem.Chats,
         currentUserAndNeighbors = persistentListOf(aMatrixUser(id = "@id:domain", displayName = USER_NAME_ALICE)),
         showAvatarIndicator = false,
-        showThreadsButton = true,
-        isThreadsDrawerOpen = false,
-        onThreadsClick = {},
         areSearchResultsDisplayed = false,
         scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState()),
         onOpenSettings = {},
@@ -552,9 +527,6 @@ internal fun HomeTopBarSpacesPreview() = ElementPreview {
         selectedNavigationItem = HomeNavigationBarItem.Spaces,
         currentUserAndNeighbors = persistentListOf(aMatrixUser(id = "@id:domain", displayName = USER_NAME_ALICE)),
         showAvatarIndicator = false,
-        showThreadsButton = true,
-        isThreadsDrawerOpen = false,
-        onThreadsClick = {},
         areSearchResultsDisplayed = false,
         scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState()),
         onOpenSettings = {},
@@ -575,9 +547,6 @@ internal fun HomeTopBarWithIndicatorPreview() = ElementPreview {
         selectedNavigationItem = HomeNavigationBarItem.Chats,
         currentUserAndNeighbors = persistentListOf(aMatrixUser(id = "@id:domain", displayName = USER_NAME_ALICE)),
         showAvatarIndicator = true,
-        showThreadsButton = true,
-        isThreadsDrawerOpen = false,
-        onThreadsClick = {},
         areSearchResultsDisplayed = false,
         scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState()),
         onOpenSettings = {},
@@ -604,9 +573,6 @@ internal fun HomeTopBarWithStatusPreview() = ElementPreview {
             )
         ),
         showAvatarIndicator = false,
-        showThreadsButton = true,
-        isThreadsDrawerOpen = false,
-        onThreadsClick = {},
         areSearchResultsDisplayed = false,
         scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState()),
         onOpenSettings = {},
@@ -627,9 +593,6 @@ internal fun HomeTopBarMultiAccountPreview() = ElementPreview {
         selectedNavigationItem = HomeNavigationBarItem.Chats,
         currentUserAndNeighbors = aMatrixUserList().take(3).toImmutableList(),
         showAvatarIndicator = false,
-        showThreadsButton = true,
-        isThreadsDrawerOpen = false,
-        onThreadsClick = {},
         areSearchResultsDisplayed = false,
         scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState()),
         onOpenSettings = {},

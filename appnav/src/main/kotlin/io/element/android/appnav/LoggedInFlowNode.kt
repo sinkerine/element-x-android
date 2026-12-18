@@ -26,7 +26,6 @@ import com.bumble.appyx.core.navigation.NavKey
 import com.bumble.appyx.core.navigation.model.permanent.PermanentNavModel
 import com.bumble.appyx.core.node.Node
 import com.bumble.appyx.core.plugin.Plugin
-import com.bumble.appyx.core.state.MutableSavedStateMap
 import com.bumble.appyx.navmodel.backstack.BackStack
 import com.bumble.appyx.navmodel.backstack.BackStack.State.ACTIVE
 import com.bumble.appyx.navmodel.backstack.BackStack.State.CREATED
@@ -45,7 +44,6 @@ import io.element.android.annotations.ContributesNode
 import io.element.android.appnav.loggedin.LoggedInNode
 import io.element.android.appnav.loggedin.MediaPreviewConfigMigration
 import io.element.android.appnav.loggedin.SendQueues
-import io.element.android.appnav.loggedin.ThreadsDrawerOrigin
 import io.element.android.appnav.room.RoomFlowNode
 import io.element.android.appnav.room.RoomNavigationTarget
 import io.element.android.appnav.room.joined.JoinedRoomLoadedFlowNode
@@ -59,6 +57,7 @@ import io.element.android.features.ftue.api.FtueEntryPoint
 import io.element.android.features.ftue.api.state.FtueService
 import io.element.android.features.ftue.api.state.FtueState
 import io.element.android.features.home.api.HomeEntryPoint
+import io.element.android.features.home.api.RoomListDrawer
 import io.element.android.features.linknewdevice.api.LinkNewDeviceEntryPoint
 import io.element.android.features.location.api.LocalMapTilerConfig
 import io.element.android.features.location.api.LocationService
@@ -72,8 +71,6 @@ import io.element.android.features.roomdirectory.api.RoomDirectoryEntryPoint
 import io.element.android.features.securebackup.api.SecureBackupEntryPoint
 import io.element.android.features.securebackup.api.SecureBackupRecoveryKeyEntryPoint
 import io.element.android.features.startchat.api.StartChatEntryPoint
-import io.element.android.features.threads.api.ThreadsDrawer
-import io.element.android.features.threads.api.ThreadsInboxEntryPoint
 import io.element.android.features.userprofile.api.UserProfileEntryPoint
 import io.element.android.features.verifysession.api.IncomingVerificationEntryPoint
 import io.element.android.libraries.architecture.BackstackView
@@ -98,7 +95,6 @@ import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.core.toRoomIdOrAlias
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.matrix.api.room.JoinedRoom
-import io.element.android.libraries.matrix.api.room.threads.InboxThreadKey
 import io.element.android.libraries.matrix.api.sync.SyncService
 import io.element.android.libraries.matrix.api.verification.VerificationRequest
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
@@ -134,8 +130,7 @@ class LoggedInFlowNode(
     @Assisted buildContext: BuildContext,
     @Assisted plugins: List<Plugin>,
     private val homeEntryPoint: HomeEntryPoint,
-    private val threadsDrawer: ThreadsDrawer,
-    private val threadsInboxEntryPoint: ThreadsInboxEntryPoint,
+    private val roomListDrawer: RoomListDrawer,
     private val preferencesEntryPoint: PreferencesEntryPoint,
     private val startChatEntryPoint: StartChatEntryPoint,
     private val appNavigationStateService: AppNavigationStateService,
@@ -174,7 +169,7 @@ class LoggedInFlowNode(
         savedStateMap = buildContext.savedStateMap,
     ),
     permanentNavModel = PermanentNavModel(
-        navTargets = setOf(NavTarget.LoggedInPermanent, NavTarget.ThreadsInbox),
+        navTargets = setOf(NavTarget.LoggedInPermanent),
         savedStateMap = buildContext.savedStateMap,
     ),
     buildContext = buildContext,
@@ -184,17 +179,6 @@ class LoggedInFlowNode(
         fun navigateToBugReport()
         fun navigateToAddAccount()
         fun navigateToSession(sessionId: SessionId)
-    }
-
-    private val drawerOrigin = ThreadsDrawerOrigin(threadsDrawer, backstack, buildContext.savedStateMap)
-
-    override fun onSaveInstanceState(state: MutableSavedStateMap) {
-        super.onSaveInstanceState(state)
-        drawerOrigin.saveInstanceState(state)
-    }
-
-    private fun openFromDrawer(target: NavTarget) {
-        drawerOrigin.openThread(target)
     }
 
     private val callback: Callback = callback()
@@ -219,7 +203,6 @@ class LoggedInFlowNode(
 
     override fun onBuilt() {
         super.onBuilt()
-        drawerOrigin.observe(lifecycleScope)
         lifecycleScope.launch {
             sessionEnterpriseService.init()
             activeLiveLocationShareManager.setup()
@@ -273,9 +256,6 @@ class LoggedInFlowNode(
 
         @Parcelize
         data object LoggedInPermanent : NavTarget
-
-        @Parcelize
-        data object ThreadsInbox : NavTarget
 
         @Parcelize
         data object Home : NavTarget
@@ -340,29 +320,6 @@ class LoggedInFlowNode(
                 }
                 createNode<LoggedInNode>(buildContext, listOf(callback))
             }
-            NavTarget.ThreadsInbox -> threadsInboxEntryPoint.createNode(
-                parentNode = this,
-                buildContext = buildContext,
-                callback = object : ThreadsInboxEntryPoint.Callback {
-                    override fun openThread(key: InboxThreadKey, focusedEventId: EventId?, focusCaptureFailed: Boolean) {
-                        openFromDrawer(
-                            NavTarget.Room(
-                                roomIdOrAlias = key.roomId.toRoomIdOrAlias(),
-                                initialElement = RoomNavigationTarget.Thread(key.threadId, focusedEventId, focusCaptureFailed = focusCaptureFailed),
-                            )
-                        )
-                    }
-
-                    override fun openRoom(key: InboxThreadKey) {
-                        openFromDrawer(
-                            NavTarget.Room(
-                                roomIdOrAlias = key.roomId.toRoomIdOrAlias(),
-                                initialElement = RoomNavigationTarget.Thread(key.threadId, null, triage = false),
-                            )
-                        )
-                    }
-                },
-            )
             NavTarget.Home -> {
                 val callback = object : HomeEntryPoint.Callback {
                     override fun navigateToRoom(roomId: RoomId, eventId: EventId?, joinedRoom: JoinedRoom?) {
@@ -740,11 +697,29 @@ class LoggedInFlowNode(
                     ) { contentModifier ->
                         Box(modifier = contentModifier) {
                             val ftueState by ftueService.state.collectAsState()
-                            threadsDrawer.Layout(
-                                isAvailable = ftueState is FtueState.Complete,
-                                inbox = { inboxModifier ->
-                                    Box(inboxModifier) {
-                                        PermanentChild(permanentNavModel = permanentNavModel, navTarget = NavTarget.ThreadsInbox)
+                            val backstackElements by backstack.elements.collectAsState()
+                            val activeNavTarget = backstackElements.lastOrNull { it.targetState == ACTIVE }?.key?.navTarget
+                            val currentRoomId = (activeNavTarget as? NavTarget.Room)
+                                ?.roomIdOrAlias
+                                ?.let { it as? RoomIdOrAlias.Id }
+                                ?.roomId
+                            val isDrawerAvailable = ftueState is FtueState.Complete &&
+                                activeNavTarget != null &&
+                                activeNavTarget !is NavTarget.Home &&
+                                activeNavTarget !is NavTarget.Placeholder &&
+                                activeNavTarget !is NavTarget.Ftue
+                            roomListDrawer.Layout(
+                                isAvailable = isDrawerAvailable,
+                                currentRoomId = currentRoomId,
+                                onRoomClick = { roomId ->
+                                    roomListDrawer.close()
+                                    if (roomId != currentRoomId) {
+                                        lifecycleScope.launch {
+                                            attachRoom(
+                                                roomIdOrAlias = roomId.toRoomIdOrAlias(),
+                                                clearBackstack = true,
+                                            )
+                                        }
                                     }
                                 },
                                 modifier = Modifier.fillMaxSize(),

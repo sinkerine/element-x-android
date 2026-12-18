@@ -8,6 +8,7 @@
 
 package io.element.android.features.home.impl.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +81,7 @@ internal fun RoomSummaryRow(
     modifier: Modifier = Modifier,
     showUnreadCount: Boolean = false,
     showAllActivity: Boolean = false,
+    enableLongClick: Boolean = true,
     eventSink: (RoomListEvent) -> Unit,
 ) {
     Box(modifier = modifier) {
@@ -121,8 +123,10 @@ internal fun RoomSummaryRow(
                 RoomSummaryScaffoldRow(
                     room = room,
                     onClick = onClick,
-                    onLongClick = {
-                        eventSink(RoomListEvent.ShowContextMenu(room))
+                    onLongClick = if (enableLongClick) {
+                        { eventSink(RoomListEvent.ShowContextMenu(room)) }
+                    } else {
+                        null
                     },
                 ) {
                     NameAndTimestampRow(
@@ -175,20 +179,28 @@ internal fun RoomSummaryRow(
 private fun RoomSummaryScaffoldRow(
     room: RoomListRoomSummary,
     onClick: (RoomListRoomSummary) -> Unit,
-    onLongClick: (RoomListRoomSummary) -> Unit,
+    onLongClick: ((RoomListRoomSummary) -> Unit)?,
     modifier: Modifier = Modifier,
     hideAvatarImage: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val clickModifier = Modifier
-        .combinedClickable(
+    val clickModifier = if (onLongClick != null) {
+        Modifier
+            .combinedClickable(
+                onClick = { onClick(room) },
+                onLongClick = { onLongClick(room) },
+                onLongClickLabel = stringResource(CommonStrings.action_open_context_menu),
+                indication = ripple(),
+                interactionSource = remember { MutableInteractionSource() }
+            )
+            .onKeyboardContextMenuAction { onLongClick(room) }
+    } else {
+        Modifier.clickable(
             onClick = { onClick(room) },
-            onLongClick = { onLongClick(room) },
-            onLongClickLabel = stringResource(CommonStrings.action_open_context_menu),
             indication = ripple(),
-            interactionSource = remember { MutableInteractionSource() }
+            interactionSource = remember { MutableInteractionSource() },
         )
-        .onKeyboardContextMenuAction { onLongClick(room) }
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
