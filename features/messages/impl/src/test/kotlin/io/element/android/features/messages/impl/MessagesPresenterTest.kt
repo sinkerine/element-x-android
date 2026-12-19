@@ -31,8 +31,10 @@ import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBan
 import io.element.android.features.messages.impl.pinned.banner.aLoadedPinnedMessagesBannerState
 import io.element.android.features.messages.impl.textselection.SelectableContent
 import io.element.android.features.messages.impl.threads.layout.FakeRoomViewModeStore
+import io.element.android.features.messages.impl.threads.layout.InMemoryStartedThreadsStore
 import io.element.android.features.messages.impl.threads.layout.RoomViewMode
 import io.element.android.features.messages.impl.threads.layout.RoomViewModeStore
+import io.element.android.features.messages.impl.threads.layout.StartedThreadsStore
 import io.element.android.features.messages.impl.threads.list.ThreadsListPresenter
 import io.element.android.features.messages.impl.threads.list.aThreadListItem
 import io.element.android.features.messages.impl.timeline.FakeMarkAsFullyRead
@@ -1540,10 +1542,14 @@ class MessagesPresenterTest {
     }
 
     @Test
-    fun `present - a message sent in Threads mode stays in the thread list once it reaches the server`() = runTest {
+    fun `present - a message sent in Threads mode appears in the thread list once accepted by the server`() = runTest {
         val onOpenThread = lambdaRecorder<ThreadId, EventId?, Unit> { _, _ -> }
         val existing = aTimelineItemEvent(eventId = AN_EVENT_ID)
-        val localEcho = aTimelineItemEvent(isMine = true).copy(id = UniqueId("local-echo"), eventId = null)
+        val localEcho = aTimelineItemEvent(isMine = true).copy(
+            id = UniqueId("local-echo"),
+            eventId = null,
+            localSendState = LocalEventSendState.Sending.Event,
+        )
         val timelineItems = MutableStateFlow(persistentListOf<TimelineItem>(existing))
         val presenter = createMessagesPresenter(
             navigator = FakeMessagesNavigator(onOpenThreadLambda = onOpenThread),
@@ -1556,18 +1562,36 @@ class MessagesPresenterTest {
             runCurrent()
             onOpenThread.assertions().isNeverCalled()
 
-            timelineItems.value = persistentListOf(localEcho.copy(eventId = AN_EVENT_ID_2), existing)
+            timelineItems.value = persistentListOf(
+                localEcho.copy(localSendState = LocalEventSendState.Sent(AN_EVENT_ID_2)),
+                existing,
+            )
             runCurrent()
             onOpenThread.assertions().isNeverCalled()
-            assertThat(expectMostRecentItem().isThreadsMode).isTrue()
+            val updatedState = expectMostRecentItem()
+            assertThat(updatedState.isThreadsMode).isTrue()
+            assertThat(updatedState.threadsLayout?.threadsList?.threads?.map { it.item.rootEvent.eventId })
+                .containsExactly(AN_EVENT_ID_2)
+
+            // Redacting the started root removes it from the thread list.
+            timelineItems.value = persistentListOf(
+                localEcho.copy(eventId = AN_EVENT_ID_2, localSendState = null, content = TimelineItemRedactedContent),
+                existing,
+            )
+            runCurrent()
+            assertThat(expectMostRecentItem().threadsLayout?.threadsList?.threads).isEmpty()
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `present - a message sent in Timeline mode does not open a thread`() = runTest {
+    fun `present - a message sent in Timeline mode is not added to the thread list`() = runTest {
         val viewModeStore = FakeRoomViewModeStore().apply { setMode(A_ROOM_ID, RoomViewMode.Timeline) }
-        val localEcho = aTimelineItemEvent(isMine = true).copy(id = UniqueId("local-echo"), eventId = null)
+        val localEcho = aTimelineItemEvent(isMine = true).copy(
+            id = UniqueId("local-echo"),
+            eventId = null,
+            localSendState = LocalEventSendState.Sending.Event,
+        )
         val timelineItems = MutableStateFlow(persistentListOf<TimelineItem>(aTimelineItemEvent(eventId = AN_EVENT_ID)))
         val presenter = createMessagesPresenter(
             timelinePresenter = { aTimelineState(timelineItems = timelineItems.collectAsState().value) },
@@ -1577,9 +1601,12 @@ class MessagesPresenterTest {
             awaitItem()
             timelineItems.value = persistentListOf(localEcho, *timelineItems.value.toTypedArray())
             runCurrent()
-            timelineItems.value = persistentListOf(localEcho.copy(eventId = AN_EVENT_ID_2), *timelineItems.value.drop(1).toTypedArray())
+            timelineItems.value = persistentListOf(
+                localEcho.copy(eventId = AN_EVENT_ID_2, localSendState = null),
+                *timelineItems.value.drop(1).toTypedArray(),
+            )
             runCurrent()
-            // The default FakeMessagesNavigator fails the test if a thread is opened.
+            assertThat(expectMostRecentItem().threadsLayout?.threadsList?.threads).isEmpty()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -1937,6 +1964,7 @@ class MessagesPresenterTest {
         markAsFullyRead: MarkAsFullyRead = FakeMarkAsFullyRead(),
         liveLocationShareManager: FakeActiveLiveLocationShareManager = FakeActiveLiveLocationShareManager(),
         roomViewModeStore: RoomViewModeStore = FakeRoomViewModeStore(),
+        startedThreadsStore: StartedThreadsStore = InMemoryStartedThreadsStore(),
     ): MessagesPresenter {
         return MessagesPresenter(
             navigator = navigator,
@@ -1978,8 +2006,10 @@ class MessagesPresenterTest {
                 timelineItemContentFactory = aTimelineItemContentFactory(),
                 messageSummaryFormatter = FakeMessageSummaryFormatter(),
                 dateFormatter = FakeDateFormatter(),
+                startedThreadsStore = startedThreadsStore,
             ),
             roomViewModeStore = roomViewModeStore,
+            startedThreadsStore = startedThreadsStore,
         )
     }
 }

@@ -40,6 +40,8 @@ import io.element.android.features.messages.impl.textselection.MessageTextSelect
 import io.element.android.features.messages.impl.textselection.toTextSelectionTarget
 import io.element.android.features.messages.impl.threads.layout.RoomViewMode
 import io.element.android.features.messages.impl.threads.layout.RoomViewModeStore
+import io.element.android.features.messages.impl.threads.layout.StartedThreadRoot
+import io.element.android.features.messages.impl.threads.layout.StartedThreadsStore
 import io.element.android.features.messages.impl.threads.layout.ThreadsLayoutState
 import io.element.android.features.messages.impl.threads.list.ThreadsListPresenter
 import io.element.android.features.messages.impl.timeline.MarkAsFullyRead
@@ -55,6 +57,7 @@ import io.element.android.features.messages.impl.timeline.isSelectionModeActive
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.TimelineItemThreadInfo
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemPollContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemRedactedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemStateContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextBasedContent
 import io.element.android.features.messages.impl.timeline.model.event.captionOrNull
@@ -82,6 +85,7 @@ import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.toThreadId
 import io.element.android.libraries.matrix.api.encryption.EncryptionService
@@ -95,6 +99,7 @@ import io.element.android.libraries.matrix.api.room.powerlevels.permissionsAsSta
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.timeline.item.SendTarget
 import io.element.android.libraries.matrix.api.timeline.item.event.EventOrTransactionId
+import io.element.android.libraries.matrix.api.timeline.item.event.LocalEventSendState
 import io.element.android.libraries.matrix.api.timeline.item.event.toEventOrTransactionId
 import io.element.android.libraries.matrix.ui.messages.reply.map
 import io.element.android.libraries.matrix.ui.model.dmUserStatus
@@ -143,6 +148,7 @@ class MessagesPresenter(
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
     private val threadsListPresenter: ThreadsListPresenter,
     private val roomViewModeStore: RoomViewModeStore,
+    private val startedThreadsStore: StartedThreadsStore,
 ) : Presenter<MessagesState> {
     @AssistedFactory
     interface Factory {
@@ -187,6 +193,10 @@ class MessagesPresenter(
         val threadsLayout = if (hasThreadsLayout) {
             val threadsListState = threadsListPresenter.present()
             val mode by remember { roomViewModeStore.modeFlow(room.roomId) }.collectAsState(initial = RoomViewMode.Threads)
+            TrackStartedThreadRoots(
+                timelineItems = timelineState.timelineItems,
+                isThreadsMode = mode == RoomViewMode.Threads,
+            )
             ThreadsLayoutState(mode = mode, threadsList = threadsListState)
         } else {
             null
@@ -412,6 +422,87 @@ class MessagesPresenter(
             eventSink = ::handleEvent,
         )
     }
+
+    /**
+     * Records messages sent from the Threads-mode composer in [startedThreadsStore] once the server assigns
+     * an event ID, so the new 0-reply thread appears in the thread list immediately instead of waiting for a reply.
+     */
+    @Composable
+    private fun TrackStartedThreadRoots(timelineItems: List<TimelineItem>, isThreadsMode: Boolean) {
+        val startedThreads by remember(room.roomId) {
+            startedThreadsStore.threadsFlow(room.roomId)
+        }.collectAsState(initial = emptyList())
+        var knownLocalEchoIds by remember(room.roomId) { mutableStateOf<Set<UniqueId>?>(null) }
+        var pendingRootIds by remember(room.roomId) { mutableStateOf<Set<UniqueId>>(emptySet()) }
+
+        LaunchedEffect(timelineItems, isThreadsMode, startedThreads) {
+            if (startedThreads.isNotEmpty() && timelineItems.isNotEmpty()) {
+                val eventsById = buildMap {
+                    for (item in timelineItems) {
+                        val event = item as? TimelineItem.Event ?: continue
+                        event.resolvedEventId()?.let { put(it, event) }
+                    }
+                }
+                for (started in startedThreads) {
+                    val event = eventsById[started.eventId] ?: continue
+                    if (event.content is TimelineItemRedactedContent) {
+                        startedThreadsStore.remove(room.roomId, started.eventId)
+                    } else {
+                        val updated = event.toStartedThreadRoot(started.eventId)
+                        if (updated != started) {
+                            startedThreadsStore.record(room.roomId, updated)
+                        }
+                    }
+                }
+            }
+
+            // Wait for the first loaded items, so that echoes still unsent from earlier are known rather than new.
+            if (timelineItems.isEmpty()) return@LaunchedEffect
+            val localEchoIds = timelineItems.mapNotNullTo(mutableSetOf()) { item ->
+                (item as? TimelineItem.Event)?.takeIf { it.isMine && !it.isRemote }?.id
+            }
+            val known = knownLocalEchoIds
+            knownLocalEchoIds = localEchoIds
+
+            val updatedPending = pendingRootIds.toMutableSet()
+            if (isThreadsMode && known != null) {
+                for (id in localEchoIds) {
+                    if (id !in known) {
+                        updatedPending.add(id)
+                    }
+                }
+            }
+            val iterator = updatedPending.iterator()
+            while (iterator.hasNext()) {
+                val pendingId = iterator.next()
+                val root = timelineItems.findEventByUniqueId(pendingId)
+                if (root == null) {
+                    iterator.remove()
+                } else {
+                    val rootEventId = root.resolvedEventId()
+                    if (rootEventId != null) {
+                        iterator.remove()
+                        if (root.content !is TimelineItemRedactedContent) {
+                            startedThreadsStore.record(room.roomId, root.toStartedThreadRoot(rootEventId))
+                        }
+                    }
+                }
+            }
+            pendingRootIds = updatedPending
+        }
+    }
+
+    private fun TimelineItem.Event.resolvedEventId(): EventId? =
+        eventId ?: (localSendState as? LocalEventSendState.Sent)?.eventId
+
+    private fun TimelineItem.Event.toStartedThreadRoot(eventId: EventId): StartedThreadRoot = StartedThreadRoot(
+        eventId = eventId,
+        senderId = senderId,
+        senderProfile = senderProfile,
+        isOwn = isMine,
+        content = content,
+        timestamp = sentTimeMillis,
+    )
 
     private fun RoomInfo.sharedHistoryIcon(): SharedHistoryIcon {
         if (isEncrypted == true) {

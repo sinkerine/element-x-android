@@ -10,13 +10,23 @@ package io.element.android.features.messages.impl.threads
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.messages.impl.fixtures.aTimelineItemContentFactory
 import io.element.android.features.messages.impl.messagesummary.FakeMessageSummaryFormatter
+import io.element.android.features.messages.impl.threads.layout.InMemoryStartedThreadsStore
+import io.element.android.features.messages.impl.threads.layout.StartedThreadRoot
+import io.element.android.features.messages.impl.threads.layout.StartedThreadsStore
 import io.element.android.features.messages.impl.threads.list.ThreadsListEvent
 import io.element.android.features.messages.impl.threads.list.ThreadsListPresenter
 import io.element.android.features.messages.impl.threads.list.aThreadListItem
+import io.element.android.features.messages.impl.threads.list.aThreadListItemEvent
+import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
 import io.element.android.libraries.dateformatter.test.FakeDateFormatter
+import io.element.android.libraries.matrix.api.core.toThreadId
+import io.element.android.libraries.matrix.api.timeline.item.event.ProfileDetails
 import io.element.android.libraries.matrix.test.AN_AVATAR_URL
+import io.element.android.libraries.matrix.test.AN_EVENT_ID
+import io.element.android.libraries.matrix.test.AN_EVENT_ID_2
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_ROOM_NAME
+import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.matrix.test.room.threads.FakeThreadsListService
 import io.element.android.tests.testutils.lambda.lambdaRecorder
@@ -137,14 +147,73 @@ class ThreadsListPresenterTest {
         }
     }
 
+    @Test
+    fun `present - started thread root appears in the list and is deduplicated once server returns it`() = runTest {
+        val startedThreadsStore = InMemoryStartedThreadsStore()
+        val threadsListService = FakeThreadsListService()
+        val room = FakeJoinedRoom(threadsListService = threadsListService)
+        createThreadsListPresenter(room = room, startedThreadsStore = startedThreadsStore).test {
+            var state = awaitItem()
+            while (state.isLoading) state = awaitItem()
+            assertThat(state.threads).isEmpty()
+
+            startedThreadsStore.record(
+                roomId = A_ROOM_ID,
+                root = StartedThreadRoot(
+                    eventId = AN_EVENT_ID_2,
+                    senderId = A_USER_ID,
+                    senderProfile = ProfileDetails.Ready(
+                        displayName = "Alice",
+                        displayNameAmbiguous = false,
+                        avatarUrl = null,
+                        displayedStatus = null,
+                    ),
+                    isOwn = true,
+                    content = aTimelineItemTextContent(body = "New thread"),
+                    timestamp = 2_000L,
+                ),
+            )
+            while (state.threads.isEmpty()) state = awaitItem()
+            assertThat(state.threads).hasSize(1)
+            assertThat(state.threads.first().item.rootEvent.eventId).isEqualTo(AN_EVENT_ID_2)
+            assertThat(state.threads.first().item.numberOfReplies).isEqualTo(0L)
+            assertThat(state.threads.first().item.latestEvent).isNull()
+
+            // Existing older thread from the server appears below the newer started thread.
+            val olderServerThread = aThreadListItem(
+                rootEvent = aThreadListItemEvent(threadId = AN_EVENT_ID.toThreadId(), timestamp = 1_000L),
+                latestEvent = aThreadListItemEvent(threadId = AN_EVENT_ID.toThreadId(), timestamp = 1_500L),
+                numberOfReplies = 2L,
+            )
+            threadsListService.emit(listOf(olderServerThread))
+            while (state.threads.size != 2) state = awaitItem()
+            assertThat(state.threads.map { it.item.rootEvent.eventId }).containsExactly(AN_EVENT_ID_2, AN_EVENT_ID).inOrder()
+
+            // Once the started thread gets a reply from the server, it is deduplicated and shows the server summary.
+            val repliedServerThread = aThreadListItem(
+                rootEvent = aThreadListItemEvent(threadId = AN_EVENT_ID_2.toThreadId(), timestamp = 2_000L),
+                latestEvent = aThreadListItemEvent(threadId = AN_EVENT_ID_2.toThreadId(), timestamp = 3_000L),
+                numberOfReplies = 1L,
+            )
+            threadsListService.emit(listOf(repliedServerThread, olderServerThread))
+            while (state.threads.first().item.numberOfReplies != 1L) state = awaitItem()
+            assertThat(state.threads).hasSize(2)
+            assertThat(state.threads.first().item.rootEvent.eventId).isEqualTo(AN_EVENT_ID_2)
+            assertThat(state.threads.first().item.numberOfReplies).isEqualTo(1L)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun createThreadsListPresenter(
         room: FakeJoinedRoom = FakeJoinedRoom(),
+        startedThreadsStore: StartedThreadsStore = InMemoryStartedThreadsStore(),
     ): ThreadsListPresenter {
         return ThreadsListPresenter(
             room = room,
             timelineItemContentFactory = aTimelineItemContentFactory(),
             messageSummaryFormatter = FakeMessageSummaryFormatter(),
             dateFormatter = FakeDateFormatter(),
+            startedThreadsStore = startedThreadsStore,
         )
     }
 }
