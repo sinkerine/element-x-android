@@ -39,7 +39,7 @@ dependencies {
     val privacyPatch = file("${rootDir.path}/tools/sdk/gallery-log-privacy.patch")
     val sourcePrivacyPatch = file("${rootDir.path}/tools/sdk/gallery-source-log-privacy.patch")
     val sdkRevision = "b47081fe022f9ee968e398f29dfec55c2fd65722"
-    val sdkChecksum = "b8ef801bbf36f3af2966b92df92380fb42f1ddc016ac8f2727eba7360a099696"
+    val sdkChecksum = "c6b7666bed60b18a8ea9154d8381a11c6d97b379b80a5c9cf61935b4d5da4a2e"
     val rebuildSdkMessage = "Install the verified local Matrix SDK release AAR and its provenance. See tools/sdk/threads-inbox-sdk.md."
     require(sdkAar.exists() && sdkProvenance.exists()) { rebuildSdkMessage }
     fun sha256(input: File): String {
