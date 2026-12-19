@@ -2,7 +2,7 @@
 
 Threads Inbox uses `Client.threadInboxPager`, `Client.threadInboxUnread` and `subscribeToThreadInboxUpdates` from the local Matrix Rust SDK fork's `main` branch. All Android variants use the same local release AAR.
 
-Install the verified release AAR for SDK source `b303bb5785980bd860310bb2f5f8b301fa351172` at `libraries/rustsdk/matrix-rust-sdk.aar`. Its SHA-256 is `02f1dcefb2cfff3a543e86870707283b7166358bb5ff1912088d17e1ffbbdd3d`. The release was packaged with Kotlin components `93488b7a668e2cd5752b85d59da4f81d791e87b2`. The local fork-maintenance handoff is `~/.local/state/fork-maintenance/20261119T030355Z/matrix-rust-sdk/local-android-aar/`.
+Install the verified release AAR for SDK source `b47081fe022f9ee968e398f29dfec55c2fd65722` at `libraries/rustsdk/matrix-rust-sdk.aar`. Its SHA-256 is `b8ef801bbf36f3af2966b92df92380fb42f1ddc016ac8f2727eba7360a099696`. The release was packaged with Kotlin components `93488b7a668e2cd5752b85d59da4f81d791e87b2`. The local fork-maintenance handoff is `~/.local/state/fork-maintenance/20261119T030355Z/matrix-rust-sdk/local-android-aar/`.
 
 Write the adjacent `matrix-rust-sdk.private.properties` from the verified handoff with `sdk.revision`, `aar.sha256`, `privacy.patch.sha256`, and `source.privacy.patch.sha256`. The patch hashes refer to the two checked-in patches integrated in SDK commit `1b0061d0635c155961b882f1da4ecc8f345772c1`. Keep both local inputs outside Git. Gradle enforces the source revision, exact release bytes, and patch hashes.
 
