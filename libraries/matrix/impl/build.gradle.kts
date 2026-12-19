@@ -38,8 +38,8 @@ dependencies {
     val sdkProvenance = file("${rootDir.path}/libraries/rustsdk/matrix-rust-sdk.private.properties")
     val privacyPatch = file("${rootDir.path}/tools/sdk/gallery-log-privacy.patch")
     val sourcePrivacyPatch = file("${rootDir.path}/tools/sdk/gallery-source-log-privacy.patch")
-    val sdkRevision = "b303bb5785980bd860310bb2f5f8b301fa351172"
-    val sdkChecksum = "02f1dcefb2cfff3a543e86870707283b7166358bb5ff1912088d17e1ffbbdd3d"
+    val sdkRevision = "b47081fe022f9ee968e398f29dfec55c2fd65722"
+    val sdkChecksum = "c6b7666bed60b18a8ea9154d8381a11c6d97b379b80a5c9cf61935b4d5da4a2e"
     val rebuildSdkMessage = "Install the verified local Matrix SDK release AAR and its provenance. See tools/sdk/threads-inbox-sdk.md."
     require(sdkAar.exists() && sdkProvenance.exists()) { rebuildSdkMessage }
     fun sha256(input: File): String {

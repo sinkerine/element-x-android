@@ -22,6 +22,7 @@ import io.element.android.libraries.matrix.test.room.threads.FakeThreadsListServ
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -66,6 +67,22 @@ class ThreadsListPresenterTest {
             var updatedState = awaitItem()
             while (updatedState.threads.isEmpty()) updatedState = awaitItem()
             assertThat(updatedState.threads).isNotEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - already loaded threads are shown without loading the next page`() = runTest {
+        val paginateRecorder = lambdaRecorder<Result<Unit>> { Result.success(Unit) }
+        val threadsListService = FakeThreadsListService(
+            items = MutableStateFlow(listOf(aThreadListItem())),
+            paginate = paginateRecorder,
+        )
+        createThreadsListPresenter(FakeJoinedRoom(threadsListService = threadsListService)).test {
+            var state = awaitItem()
+            while (state.isLoading || state.threads.isEmpty()) state = awaitItem()
+            assertThat(state.threads).hasSize(1)
+            paginateRecorder.assertions().isNeverCalled()
             cancelAndIgnoreRemainingEvents()
         }
     }

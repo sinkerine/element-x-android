@@ -8,6 +8,7 @@
 package io.element.android.features.messages.impl.threads.list
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -28,7 +29,7 @@ import io.element.android.libraries.matrix.api.room.threads.ThreadListPagination
 import io.element.android.libraries.matrix.ui.model.getAvatarData
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -50,16 +51,11 @@ class ThreadsListPresenter(
 
         val threads by produceState(initialValue = persistentListOf(), key1 = threadsListService) {
             threadsListService.subscribeToItemUpdates()
-                .onStart {
-                    threadsListService.paginate()
-                        .onFailure {
-                            Timber.w(it, "Failed to load thread list")
-                            initialLoadFailed = true
-                        }
-                    isLoading = false
-                }
                 .collect { items ->
-                    if (items.isNotEmpty()) initialLoadFailed = false
+                    if (items.isNotEmpty()) {
+                        isLoading = false
+                        initialLoadFailed = false
+                    }
                     paginationFailed = false
                     Timber.d("Received thread list update with ${items.size} items")
                     value = items.map { item ->
@@ -99,6 +95,19 @@ class ThreadsListPresenter(
                         )
                     }.toImmutableList()
                 }
+        }
+
+        // The service outlives this presenter: when coming back to the room, its loaded threads are shown immediately
+        // and only an empty list loads the first page.
+        LaunchedEffect(threadsListService) {
+            if (threadsListService.subscribeToItemUpdates().first().isEmpty()) {
+                threadsListService.paginate()
+                    .onFailure {
+                        Timber.w(it, "Failed to load thread list")
+                        initialLoadFailed = true
+                    }
+            }
+            isLoading = false
         }
 
         val paginationStatus by produceState<ThreadListPaginationStatus>(
